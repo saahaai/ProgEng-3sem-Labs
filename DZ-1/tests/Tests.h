@@ -1,0 +1,6 @@
+#ifndef PROGRAMENGENIRING_TESTS_H
+#define PROGRAMENGENIRING_TESTS_H
+
+int RunAllTests();
+
+#endif

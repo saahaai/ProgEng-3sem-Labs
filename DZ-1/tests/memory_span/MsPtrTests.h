@@ -1,0 +1,6 @@
+#ifndef PROGRAMENGENIRING_MSPTRTESTS_H
+#define PROGRAMENGENIRING_MSPTRTESTS_H
+
+void RunMsPtrTests();
+
+#endif

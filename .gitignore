@@ -1,0 +1,35 @@
+# CLion / JetBrains
+.idea/
+
+# Build directories
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+
+# Compiled files
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.exe
+*.out
+*.dSYM/
+
+# macOS
+.DS_Store
+
+# Directories outside our labs
+/Seminars/
+/Всякое/
+
+# Personal notes
+/Lab1/заметки*
+
+# Word documents
+*.docx
+
+# Outdated Lab2 preparation
+/Lab1/docs/lab2_prework/

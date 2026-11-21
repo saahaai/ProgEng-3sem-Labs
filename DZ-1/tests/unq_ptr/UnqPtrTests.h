@@ -1,0 +1,6 @@
+#ifndef PROGRAMENGENIRING_UNQPTRTESTS_H
+#define PROGRAMENGENIRING_UNQPTRTESTS_H
+
+void RunUnqPtrTests();
+
+#endif
