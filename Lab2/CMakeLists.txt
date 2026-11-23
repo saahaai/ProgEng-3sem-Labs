@@ -23,6 +23,7 @@ add_executable(Lab2
     "${LAB1_CORE}/TreeIterators.h"
     "${LAB1_CORE}/UnqPtr.h"
         core/HashMap.h
+        core/Book.h
 )
 
 target_include_directories(Lab2 PRIVATE
