@@ -6,7 +6,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Папки текущей лабораторной и готового ядра ЛР-1.
 set(LAB1_CORE "${CMAKE_CURRENT_SOURCE_DIR}/../Lab1/core")
 
 if(NOT EXISTS "${LAB1_CORE}/AVLTree.h" OR
@@ -23,6 +22,7 @@ add_executable(Lab2
     "${LAB1_CORE}/AVLTree.h"
     "${LAB1_CORE}/TreeIterators.h"
     "${LAB1_CORE}/UnqPtr.h"
+        core/HashMap.h
 )
 
 target_include_directories(Lab2 PRIVATE
