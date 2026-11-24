@@ -18,14 +18,25 @@ Integer Number(std::string_view argument) {
 
 int main(int argc, char* argv[]) {
     try {
-        if (argc != 2 && argc != 8) {
-            std::cerr << "Использование: lab2_benchmarks Файл.csv [N U повторы корзины рост seed]\n";
+        const bool fileMode = argc > 2 && std::string_view(argv[2]) == "--file";
+        if ((fileMode && argc != 4 && argc != 8) || (!fileMode && argc != 2 && argc != 8)) {
+            std::cerr << "Использование: lab2_benchmarks Файл.csv [N U повторы корзины рост seed]\n"
+                         "              lab2_benchmarks Файл.csv --file Текст.txt [повторы корзины рост seed]\n";
             return 2;
         }
 
         using namespace experiments;
         std::vector<Result> results;
-        if (argc == 8) {
+        if (fileMode) {
+            Settings config;
+            if (argc == 8) {
+                config.repeats = Number<int>(argv[4]);
+                config.initialBuckets = Number<std::size_t>(argv[5]);
+                config.growthFactor = Number<std::size_t>(argv[6]);
+                config.seed = Number<std::uint32_t>(argv[7]);
+            }
+            results = RunFile(Kind::All, config, std::filesystem::u8path(argv[3]));
+        } else if (argc == 8) {
             const Settings config{Number<std::size_t>(argv[2]), Number<std::size_t>(argv[3]),
                                   Number<int>(argv[4]), Number<std::size_t>(argv[5]),
                                   Number<std::size_t>(argv[6]), Number<std::uint32_t>(argv[7])};

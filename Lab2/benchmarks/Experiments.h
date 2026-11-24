@@ -2,13 +2,21 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <functional>
 #include <iosfwd>
+#include <string>
 #include <vector>
+
+class Book;
 
 namespace experiments {
 
 enum class Kind { Comparison, Fixed, Automatic, All };
 enum class Structure { Hash, AVL };
+enum class Source { Generated, File, Book };
+enum class Phase { Reading, Layout, Preparing, Measuring };
+using Progress = std::function<void(Phase, std::size_t completed, std::size_t total)>;
 
 struct Settings {
     std::size_t occurrences = 40000;
@@ -36,9 +44,18 @@ struct Result {
     double hitNs = 0;
     double missNs = 0;
     double alphabeticalMs = 0;
+    Source source = Source::Generated;
+    std::string fileName;
+    std::size_t fileBytes = 0;
+    double readMs = 0;
 };
 
-std::vector<Result> Run(Kind kind, const Settings& settings);
+constexpr std::size_t MaxTextFileBytes = 64 * 1024 * 1024;
+std::vector<Result> Run(Kind kind, const Settings& settings, const Progress& progress = {});
+std::vector<Result> RunFile(Kind kind, const Settings& settings, const std::filesystem::path& path,
+                            const Progress& progress = {});
+std::vector<Result> RunBook(Kind kind, const Settings& settings, const Book& book,
+                            const Progress& progress = {});
 void WriteCsv(std::ostream& output, const std::vector<Result>& results);
 
 } // namespace experiments

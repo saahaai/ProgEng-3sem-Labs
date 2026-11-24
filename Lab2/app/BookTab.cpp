@@ -1,5 +1,6 @@
 #include "BookTab.h"
 #include "Ui.h"
+#include "Experiments.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -17,14 +18,8 @@
 #include <QVBoxLayout>
 
 namespace {
-const char* demoText =
-    "Ель и ёлка. Ёж шёл по лесу, а ёжик остался дома.\n"
-    "Привет,мир! Ёж и ёж встретились у старой ели.\n"
-    "HashMap и AVLTree хранят указатель с координатами.\n"
-    "Word, word-2, BOOK и lab2 — английские ключи.\n"
-    "Числа: 10, 2, 002, 0, 100000000000000000000000.\n"
-    "Смешанные ключи: 2книга, 3books, data-2026 и 12-34.\n"
-    "Исходное написание, знаки препинания и 🌿 остаются на страницах.";
+constexpr std::size_t PreviewThreshold = 256 * 1024;
+constexpr std::size_t PreviewBytes = 16 * 1024;
 
 void field(QGridLayout* layout, int row, int column, const QString& name, QWidget* widget) {
     auto* label = new QLabel(name);
@@ -32,18 +27,25 @@ void field(QGridLayout* layout, int row, int column, const QString& name, QWidge
     layout->addWidget(label, row, column);
     layout->addWidget(widget, row, column + 1);
 }
-}
 
-QString readBookText(const QString& path) {
+std::shared_ptr<const std::string> readBookText(const QString& path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) throw std::runtime_error(file.errorString().toStdString());
-    auto bytes = file.readAll();
+    if (file.size() > static_cast<qint64>(experiments::MaxTextFileBytes))
+        throw InvalidArgumentException("Размер текстового файла должен быть не больше 64 МиБ");
+    const auto bytes = file.read(static_cast<qint64>(experiments::MaxTextFileBytes) + 1);
     if (file.error() != QFileDevice::NoError) throw std::runtime_error(file.errorString().toStdString());
-    Book::ValidateUtf8(std::string(bytes.constData(), static_cast<std::size_t>(bytes.size())));
-    return QString::fromUtf8(bytes);
+    if (bytes.size() > static_cast<qsizetype>(experiments::MaxTextFileBytes))
+        throw InvalidArgumentException("Размер текстового файла должен быть не больше 64 МиБ");
+    auto text = std::make_shared<const std::string>(bytes.constData(), static_cast<std::size_t>(bytes.size()));
+    Book::ValidateUtf8(*text);
+    return text;
 }
 
+} // namespace
+
 BookTab::BookTab(QWidget* parent) : QWidget(parent) {
+    Q_INIT_RESOURCE(lab2_demo);
     auto* layout = new QVBoxLayout(this);
     auto* settings = new QGridLayout;
     pageSize_ = spinBox("pageSize", 1, 1000000, 150);
@@ -74,9 +76,16 @@ BookTab::BookTab(QWidget* parent) : QWidget(parent) {
     inputLayout->setContentsMargins(0, 0, 8, 0);
     auto* actions = new QHBoxLayout;
     loadButton_ = button("loadText", "Открыть .txt…");
-    demoButton_ = button("demoText", "Демо");
+    demos_ = new QComboBox;
+    demos_->setObjectName("demoFile");
+    demos_->setAccessibleName("Демонстрационный файл");
+    demos_->addItems({"small.txt", "mixed.txt", "large.txt", "stress.txt"});
+    demoButton_ = button("demoText", "Загрузить пример");
     clearButton_ = button("clearText", "Очистить");
-    for (auto* control : {loadButton_, demoButton_, clearButton_}) actions->addWidget(control);
+    actions->addWidget(loadButton_);
+    actions->addWidget(demos_);
+    actions->addWidget(demoButton_);
+    actions->addWidget(clearButton_);
     actions->addStretch();
     source_ = new QPlainTextEdit;
     source_->setObjectName("sourceText");
@@ -131,8 +140,15 @@ BookTab::BookTab(QWidget* parent) : QWidget(parent) {
 
     connect(buildButton_, &QPushButton::clicked, this, &BookTab::build);
     connect(loadButton_, &QPushButton::clicked, this, &BookTab::load);
-    connect(demoButton_, &QPushButton::clicked, this, [this] { source_->setPlainText(QString::fromUtf8(demoText)); });
-    connect(clearButton_, &QPushButton::clicked, source_, &QPlainTextEdit::clear);
+    connect(demoButton_, &QPushButton::clicked, this, [this] {
+        loadText(":/demo/" + demos_->currentText());
+    });
+    connect(clearButton_, &QPushButton::clicked, this, [this] {
+        largeText_.reset();
+        source_->setReadOnly(false);
+        source_->clear();
+        source_->setToolTip({});
+    });
     connect(previous_, &QPushButton::clicked, page_, &QSpinBox::stepDown);
     connect(next_, &QPushButton::clicked, page_, &QSpinBox::stepUp);
     connect(page_, &QSpinBox::valueChanged, this, &BookTab::renderPage);
@@ -165,7 +181,21 @@ BookTab::BookTab(QWidget* parent) : QWidget(parent) {
     });
     load_.onFinished(this, [this](const auto& result, const QString& error) {
         setBusy(false, error);
-        if (result) source_->setPlainText(*result);
+        if (!result) return;
+        const auto& text = **result;
+        largeText_ = text.size() > PreviewThreshold ? *result : nullptr;
+        if (largeText_) {
+            std::size_t end = PreviewBytes;
+            while ((static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) --end;
+            source_->setPlainText(QString::fromUtf8(text.data(), static_cast<qsizetype>(end)));
+            const QString preview = "Показано начало большого файла. При построении используется весь текст.";
+            source_->setToolTip(preview);
+            status_->setText(preview);
+        } else {
+            source_->setPlainText(utf8(text));
+            source_->setToolTip({});
+        }
+        source_->setReadOnly(largeText_ != nullptr);
     });
     renderPage();
 }
@@ -173,8 +203,10 @@ BookTab::BookTab(QWidget* parent) : QWidget(parent) {
 void BookTab::setBusy(bool busy, const QString& message) {
     busy_ = busy;
     status_->setText(message);
+    progress_->setRange(0, 0);
     progress_->setVisible(busy);
-    source_->setReadOnly(busy);
+    source_->setReadOnly(busy || largeText_ != nullptr);
+    demos_->setDisabled(busy);
     for (auto* control : {buildButton_, loadButton_, demoButton_, clearButton_})
         control->setDisabled(busy);
     for (auto* box : {pageSize_, lineSize_}) box->setDisabled(busy);
@@ -189,19 +221,29 @@ void BookTab::markEdited() {
 }
 
 void BookTab::build() {
-    auto source = source_->toPlainText().toStdString();
+    auto source = largeText_ ? QString{} : source_->toPlainText();
     const auto mode = static_cast<IndexMode>(structures_->currentData().toInt());
     const int pageSize = pageSize_->value(), lineSize = lineSize_->value(), buckets = buckets_->value();
     const bool resize = automatic_->isChecked();
-    setBusy(true, "Формирование страниц и указателя…");
-    build_.start([source = std::move(source), mode, pageSize, lineSize, buckets, resize]() mutable {
-        return BookDocumentPtr(std::make_shared<BookDocument>(std::move(source), pageSize, lineSize, mode, buckets, resize));
+    setBusy(true, "Разметка текста и построение индексов…");
+    build_.start([this, source = std::move(source), large = largeText_, mode, pageSize, lineSize, buckets, resize] {
+        auto text = large ? *large : source.toStdString();
+        const auto beforeSnapshot = [this] {
+            QMetaObject::invokeMethod(this, [this] {
+                if (build_.running()) status_->setText("Формирование полного алфавитного указателя…");
+            }, Qt::QueuedConnection);
+        };
+        return BookDocumentPtr(std::make_shared<BookDocument>(std::move(text), pageSize, lineSize, mode,
+                                                              buckets, resize, beforeSnapshot));
     });
 }
 
 void BookTab::load() {
     const auto path = QFileDialog::getOpenFileName(this, "Открыть текст UTF-8", {}, "Текстовые файлы (*.txt)");
-    if (path.isEmpty()) return;
+    if (!path.isEmpty()) loadText(path);
+}
+
+void BookTab::loadText(const QString& path) {
     setBusy(true, "Чтение файла…");
     load_.start([path] { return readBookText(path); });
 }

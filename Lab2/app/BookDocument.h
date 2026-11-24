@@ -2,6 +2,7 @@
 
 #include "Book.h"
 
+#include <functional>
 #include <memory>
 
 struct BookDocument {
@@ -11,8 +12,9 @@ struct BookDocument {
     bool indexesEqual = false;
 
     BookDocument(std::string text, int pageSize, int lineSize, IndexMode mode,
-                 int buckets, bool resize)
+                 int buckets, bool resize, const std::function<void()>& beforeSnapshot)
         : book(std::move(text), pageSize, lineSize, mode, buckets, resize) {
+        beforeSnapshot();
         if (hasHash()) hashEntries = book.GetHashAlphabeticalIndex();
         if (hasAVL()) avlEntries = book.GetAVLAlphabeticalIndex();
         if (hasHash() && hasAVL()) indexesEqual = Book::EqualIndexes(hashEntries, avlEntries);

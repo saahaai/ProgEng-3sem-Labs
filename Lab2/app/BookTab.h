@@ -15,12 +15,12 @@ class QProgressBar;
 class QPushButton;
 class QSpinBox;
 
-QString readBookText(const QString& path);
-
 class BookTab : public QWidget {
     BookDocumentPtr document_;
     BackgroundJob<BookDocumentPtr> build_;
-    BackgroundJob<QString> load_;
+    using TextPtr = std::shared_ptr<const std::string>;
+    TextPtr largeText_;
+    BackgroundJob<TextPtr> load_;
 
     QPlainTextEdit* source_;
     QPlainTextEdit* pageText_;
@@ -30,6 +30,7 @@ class BookTab : public QWidget {
     QSpinBox* page_;
     QCheckBox* automatic_;
     QComboBox* structures_;
+    QComboBox* demos_;
     QPushButton* buildButton_;
     QPushButton* loadButton_;
     QPushButton* clearButton_;
@@ -47,6 +48,7 @@ class BookTab : public QWidget {
     void markEdited();
     void build();
     void load();
+    void loadText(const QString& path);
 
 public:
     explicit BookTab(QWidget* parent = nullptr);

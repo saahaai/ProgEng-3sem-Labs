@@ -93,6 +93,7 @@ int main(int argc, char** argv) {
             auto& page = Find<QSpinBox>(window, "pageNumber");
             auto& query = Find<QLineEdit>(window, "query");
             Click(window, "demoText");
+            Wait([&] { return Find<QPushButton>(window, "buildBook").isEnabled(); });
             Click(window, "buildBook");
             Wait([&] { return index.model()->rowCount() > 0; });
             CHECK(Status(window, "indexAgreement").contains("совпадают"));
@@ -167,6 +168,7 @@ int main(int argc, char** argv) {
             Find<QCheckBox>(window, "autoBuckets").setChecked(false);
             SetNumber(window, "buckets", 1);
             Click(window, "demoText");
+            Wait([&] { return Find<QPushButton>(window, "buildBook").isEnabled(); });
             Click(window, "buildBook");
             Wait([&] { return table.model()->rowCount() > 0; });
             CHECK(indexStructure.count() == 1 && indexStructure.currentText() == "HashMap");
@@ -182,6 +184,64 @@ int main(int argc, char** argv) {
             Wait([&] { return indexStructure.currentText() == "AVLTree"; });
             CHECK(table.model()->rowCount() == 0);
             CHECK(!Find<QSpinBox>(window, "pageNumber").isEnabled());
+        }},
+        {"Большой пример, отзывчивость и запуск по текущей книге и файлу", [] {
+            QTemporaryDir dir;
+            CHECK(dir.isValid());
+            MainWindow window;
+            window.show();
+            auto& tabs = Find<QTabWidget>(window, "mainTabs");
+            auto& demo = Find<QComboBox>(window, "demoFile");
+            auto& build = Find<QPushButton>(window, "buildBook");
+            auto& run = Find<QPushButton>(window, "runExperiment");
+            auto& source = Find<QComboBox>(window, "experimentSource");
+            source.setCurrentIndex(2);
+            CHECK(!run.isEnabled());
+
+            demo.setCurrentText("stress.txt");
+            Click(window, "demoText");
+            Wait([&] { return build.isEnabled(); });
+            CHECK(Find<QPlainTextEdit>(window, "sourceText").isReadOnly());
+            CHECK(Find<QPlainTextEdit>(window, "sourceText").toPlainText().startsWith("key00000"));
+            demo.setCurrentText("large.txt");
+            Click(window, "demoText");
+            Wait([&] { return build.isEnabled(); });
+            CHECK(Find<QPlainTextEdit>(window, "sourceText").toPlainText().startsWith("PRIDE AND PREJUDICE"));
+
+            int ticks = 0;
+            QTimer heartbeat;
+            QObject::connect(&heartbeat, &QTimer::timeout, &window, [&] { ++ticks; });
+            heartbeat.start(1);
+            Click(window, "buildBook");
+            CHECK(!build.isEnabled());
+            Wait([&] { return build.isEnabled(); });
+            CHECK(ticks > 0);
+            CHECK(Status(window, "bookSummary").contains("122552"));
+            CHECK(Status(window, "indexAgreement").contains("совпадают"));
+            CHECK(Find<QTableView>(window, "indexTable").model()->rowCount() == 6439);
+
+            tabs.setCurrentIndex(2);
+            SetNumber(window, "experimentRepeats", 2);
+            CHECK(!Find<QSpinBox>(window, "experimentN").isVisible());
+            CHECK(Status(window, "experimentInput").contains("N = 122552, U = 6439"));
+            Click(window, "runExperiment");
+            Wait([&] { return run.isEnabled(); });
+            CHECK(Status(window, "experimentStatus").contains("Готовые вхождения книги"));
+
+            const auto filePath = dir.filePath("пример.txt");
+            QFile file(filePath);
+            CHECK(file.open(QIODevice::WriteOnly));
+            const QByteArray text("Word word Ёж!");
+            CHECK(file.write(text) == text.size());
+            file.close();
+            source.setCurrentIndex(1);
+            PickFile(window, "experimentFile", filePath);
+            CHECK(Status(window, "experimentInput").contains("пример.txt"));
+            Click(window, "runExperiment");
+            Wait([&] { return run.isEnabled(); });
+            CHECK(Status(window, "experimentInput").contains("N = 3, U = 2"));
+            CHECK(Status(window, "experimentStatus").contains("Чтение"));
+            CHECK(Status(window, "experimentStatus").contains("Разметка"));
         }},
         {"Три эксперимента, график, CSV и закрытие во время измерений", [] {
             QTemporaryDir dir;

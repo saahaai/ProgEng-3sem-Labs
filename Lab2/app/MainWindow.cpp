@@ -20,7 +20,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     tabs->addTab(index_, "Алфавитный указатель");
     tabs->addTab(experiments_, "Эксперименты");
     setCentralWidget(tabs);
-    book_->onBookBuilt = [this](BookDocumentPtr document) { index_->setBook(std::move(document)); };
+    book_->onBookBuilt = [this](BookDocumentPtr document) {
+        index_->setBook(document);
+        experiments_->setBook(std::move(document));
+    };
     index_->onPageRequested = [this, tabs](std::size_t page) {
         book_->showPage(page);
         tabs->setCurrentWidget(book_);

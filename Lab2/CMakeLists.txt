@@ -35,8 +35,9 @@ target_link_libraries(lab2_benchmarks PRIVATE lab2_experiments)
 
 if(LAB2_BUILD_GUI)
     find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets Concurrent)
+    qt6_add_resources(LAB2_DEMO_RESOURCES data/lab2_demo.qrc)
     add_library(lab2_widgets STATIC app/MainWindow.cpp app/BookTab.cpp app/IndexTab.cpp
-                                    app/ExperimentsTab.cpp app/ResultsChart.cpp)
+                                    app/ExperimentsTab.cpp app/ResultsChart.cpp ${LAB2_DEMO_RESOURCES})
     target_include_directories(lab2_widgets PUBLIC app)
     # Lab1 uses "emit" as a local variable name.
     target_compile_definitions(lab2_widgets PUBLIC QT_NO_KEYWORDS)

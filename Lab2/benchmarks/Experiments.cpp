@@ -3,14 +3,16 @@
 
 #include <algorithm>
 #include <chrono>
+#include <fstream>
 #include <iomanip>
 #include <locale>
-#include <optional>
 #include <ostream>
 #include <random>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <string_view>
+#include <unordered_set>
 
 namespace experiments {
 namespace {
@@ -18,8 +20,8 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 struct Dataset {
-    std::optional<Book> book;
-    double layoutMs = 0;
+    const DynamicArray<WordOccurrence>& occurrences;
+    Result metadata;
     std::vector<std::string> hits;
     std::vector<std::string> misses;
 };
@@ -36,9 +38,28 @@ double Median(std::vector<double>& samples) {
     return (samples[middle] + samples[(samples.size() - 1) / 2]) / 2;
 }
 
-Dataset Prepare(const Settings& settings) {
-    Dataset data;
-    std::mt19937 rng(settings.seed);
+void Notify(const Progress& progress, Phase phase, std::size_t completed = 0, std::size_t total = 0) {
+    if (progress) progress(phase, completed, total);
+}
+
+Book Layout(std::string text, int repeats, Result& metadata, const Progress& progress) {
+    Notify(progress, Phase::Layout, 0, repeats);
+    std::vector<double> times;
+    for (int i = 0; i < repeats; ++i) {
+        auto input = i + 1 == repeats ? std::move(text) : text;
+        const auto start = Clock::now();
+        Book book(std::move(input), 1200, 72, IndexMode::None);
+        times.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+        Notify(progress, Phase::Layout, i + 1, repeats);
+        if (i + 1 == repeats) {
+            metadata.layoutMs = Median(times);
+            return book;
+        }
+    }
+    throw std::logic_error("Не заданы повторы разметки");
+}
+
+std::string GenerateText(const Settings& settings, std::mt19937& rng) {
     std::vector<std::size_t> keys;
     keys.reserve(settings.occurrences);
     for (std::size_t i = 0; i < settings.unique; ++i) keys.push_back(i);
@@ -51,26 +72,38 @@ Dataset Prepare(const Settings& settings) {
         if (!text.empty()) text.push_back(' ');
         text += MakeKey(id, true);
     }
-    std::vector<double> layoutTimes;
-    for (int i = 0; i < settings.repeats; ++i) {
-        auto input = text;
-        const auto start = Clock::now();
-        Book book(std::move(input), 1200, 72, IndexMode::None);
-        const auto end = Clock::now();
-        layoutTimes.push_back(std::chrono::duration<double, std::milli>(end - start).count());
-        if (i == settings.repeats - 1) data.book.emplace(std::move(book));
-    }
-    data.layoutMs = Median(layoutTimes);
-    if (static_cast<std::size_t>(data.book->GetOccurrences().GetSize()) != settings.occurrences)
-        throw std::logic_error("Эксперимент обнаружил расхождение числа вхождений");
+    return text;
+}
 
+void GenerateQueries(Dataset& data, const Settings& settings, std::mt19937& rng) {
     const auto queryCount = std::min<std::size_t>(settings.unique, 10000);
     for (std::size_t i = 0; i < queryCount; ++i) {
         const auto id = rng() % settings.unique;
         data.hits.push_back(MakeKey(id, true));
         data.misses.push_back(MakeKey(id, false));
     }
-    return data;
+}
+
+Settings PrepareTextQueries(Dataset& data, Settings settings) {
+    std::unordered_set<std::string_view> present;
+    std::vector<std::string_view> words;
+    for (int i = 0; i < data.occurrences.GetSize(); ++i) {
+        const auto& word = data.occurrences.GetRef(i).word;
+        if (present.emplace(word).second) words.push_back(word);
+    }
+    settings.occurrences = data.occurrences.GetSize();
+    settings.unique = words.size();
+    if (words.empty()) throw InvalidArgumentException("Нет индексируемых слов (N = 0, U = 0)");
+
+    std::mt19937 rng(settings.seed);
+    const auto queryCount = std::min<std::size_t>(words.size(), 10000);
+    for (std::size_t i = 0; i < queryCount; ++i) {
+        data.hits.emplace_back(words[rng() % words.size()]);
+        auto absent = data.hits.back();
+        do { absent.push_back('0'); } while (present.count(absent));
+        data.misses.push_back(std::move(absent));
+    }
+    return settings;
 }
 
 template <class Index, class Key>
@@ -142,12 +175,11 @@ Result Measure(Result result, Build build, const std::vector<Key>& hits,
 
 Result MeasureHash(Kind kind, const Settings& settings, const Dataset& data,
                    DynamicArray<IndexEntry>* sample = nullptr) {
-    Result result;
+    Result result = data.metadata;
     result.kind = kind;
     result.settings = settings;
-    result.layoutMs = data.layoutMs;
     return Measure(result, [&] {
-        return Book::BuildHashIndex(data.book->GetOccurrences(), settings.initialBuckets,
+        return Book::BuildHashIndex(data.occurrences, settings.initialBuckets,
                                     kind != Kind::Fixed, settings.growthFactor);
     }, data.hits, data.misses, sample);
 }
@@ -156,11 +188,10 @@ Result MeasureAVL(const Settings& settings, const Dataset& data, DynamicArray<In
     std::vector<WordKey> hits, misses;
     for (const auto& key : data.hits) hits.push_back({key});
     for (const auto& key : data.misses) misses.push_back({key});
-    Result result;
+    Result result = data.metadata;
     result.structure = Structure::AVL;
     result.settings = settings;
-    result.layoutMs = data.layoutMs;
-    return Measure(result, [&] { return Book::BuildAVLIndex(data.book->GetOccurrences()); }, hits, misses, &sample);
+    return Measure(result, [&] { return Book::BuildAVLIndex(data.occurrences); }, hits, misses, &sample);
 }
 
 const char* KindName(Kind kind) {
@@ -173,59 +204,129 @@ const char* KindName(Kind kind) {
     throw std::logic_error("Неизвестный эксперимент");
 }
 
-} // namespace
-
-std::vector<Result> Run(Kind kind, const Settings& settings) {
-    if (settings.unique == 0 || settings.unique > settings.occurrences ||
-        settings.occurrences > 1000000 || settings.repeats < 2 || settings.repeats > 30 ||
+void ValidateSettings(const Settings& settings) {
+    if (settings.repeats < 2 || settings.repeats > 30 ||
         settings.initialBuckets == 0 || settings.initialBuckets > 1000000 ||
         settings.growthFactor < 2 || settings.growthFactor > 8)
         throw InvalidArgumentException("Недопустимые параметры эксперимента");
+}
 
-    const auto data = Prepare(settings);
+std::vector<Result> MeasureDataset(Kind kind, const Settings& settings, const Dataset& data,
+                                   const Progress& progress) {
+    const bool compare = kind == Kind::All || kind == Kind::Comparison;
+    const bool fixed = kind == Kind::All || kind == Kind::Fixed;
+    const bool automatic = kind == Kind::All || kind == Kind::Automatic;
+    std::vector<std::size_t> fixedCounts, autoCounts;
+    if (fixed) {
+        for (auto count : {std::max<std::size_t>(1, settings.unique / 8),
+                           std::max<std::size_t>(1, settings.unique / 2),
+                           settings.unique, settings.unique * 2})
+            if (fixedCounts.empty() || fixedCounts.back() != count) fixedCounts.push_back(count);
+    }
+    if (automatic) {
+        for (auto count : {settings.initialBuckets, settings.initialBuckets * 8, settings.initialBuckets * 64})
+            if (count <= 1000000) autoCounts.push_back(count);
+    }
+    const auto total = (compare ? 2 : 0) + fixedCounts.size() +
+                       autoCounts.size() * (settings.growthFactor > 3 ? 3 : 2);
     std::vector<Result> results;
-    if (kind == Kind::All || kind == Kind::Comparison) {
+    auto append = [&](Result row) {
+        results.push_back(std::move(row));
+        Notify(progress, Phase::Measuring, results.size(), total);
+    };
+    Notify(progress, Phase::Measuring, 0, total);
+    if (compare) {
         DynamicArray<IndexEntry> hashSample, avlSample;
-        results.push_back(MeasureHash(Kind::Comparison, settings, data, &hashSample));
-        results.push_back(MeasureAVL(settings, data, avlSample));
+        append(MeasureHash(Kind::Comparison, settings, data, &hashSample));
+        append(MeasureAVL(settings, data, avlSample));
         if (!Book::EqualIndexes(hashSample, avlSample))
             throw std::logic_error("Указатели HashMap и AVLTree различаются");
     }
-    if (kind == Kind::All || kind == Kind::Fixed) {
+    for (auto count : fixedCounts) {
         auto config = settings;
-        std::size_t previous = 0;
-        for (auto count : {std::max<std::size_t>(1, config.unique / 8),
-                           std::max<std::size_t>(1, config.unique / 2), config.unique, config.unique * 2}) {
-            if (count == previous) continue;
-            config.initialBuckets = count;
-            results.push_back(MeasureHash(Kind::Fixed, config, data));
-            previous = count;
-        }
+        config.initialBuckets = count;
+        append(MeasureHash(Kind::Fixed, config, data));
     }
-    if (kind == Kind::All || kind == Kind::Automatic) {
+    for (auto count : autoCounts) {
         auto config = settings;
-        for (auto count : {settings.initialBuckets, settings.initialBuckets * 8, settings.initialBuckets * 64}) {
-            if (count > 1000000) break;
-            config.initialBuckets = count;
-            for (std::size_t factor : {2, 3}) {
-                config.growthFactor = factor;
-                results.push_back(MeasureHash(Kind::Automatic, config, data));
-            }
-            if (settings.growthFactor > 3) {
-                config.growthFactor = settings.growthFactor;
-                results.push_back(MeasureHash(Kind::Automatic, config, data));
-            }
+        config.initialBuckets = count;
+        for (std::size_t factor : {2, 3}) {
+            config.growthFactor = factor;
+            append(MeasureHash(Kind::Automatic, config, data));
+        }
+        if (settings.growthFactor > 3) {
+            config.growthFactor = settings.growthFactor;
+            append(MeasureHash(Kind::Automatic, config, data));
         }
     }
     return results;
 }
 
+} // namespace
+
+std::vector<Result> Run(Kind kind, const Settings& settings, const Progress& progress) {
+    ValidateSettings(settings);
+    if (settings.unique == 0 || settings.unique > settings.occurrences || settings.occurrences > 1000000)
+        throw InvalidArgumentException("Недопустимое число вхождений или ключей");
+    Notify(progress, Phase::Preparing);
+    std::mt19937 rng(settings.seed);
+    Result metadata;
+    const auto book = Layout(GenerateText(settings, rng), settings.repeats, metadata, progress);
+    if (static_cast<std::size_t>(book.GetOccurrences().GetSize()) != settings.occurrences)
+        throw std::logic_error("Эксперимент обнаружил расхождение числа вхождений");
+    Dataset data{book.GetOccurrences(), metadata, {}, {}};
+    GenerateQueries(data, settings, rng);
+    return MeasureDataset(kind, settings, data, progress);
+}
+
+std::vector<Result> RunFile(Kind kind, const Settings& settings, const std::filesystem::path& path,
+                            const Progress& progress) {
+    ValidateSettings(settings);
+    Notify(progress, Phase::Reading);
+    Result metadata;
+    metadata.source = Source::File;
+    metadata.fileName = path.filename().u8string();
+    const auto start = Clock::now();
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input) throw InvalidArgumentException("Не удалось открыть текстовый файл");
+    const auto size = input.tellg();
+    if (size < 0 || size > static_cast<std::streamoff>(MaxTextFileBytes))
+        throw InvalidArgumentException("Размер текстового файла должен быть не больше 64 МиБ");
+    metadata.fileBytes = static_cast<std::size_t>(size);
+    std::string text(metadata.fileBytes, '\0');
+    input.seekg(0);
+    if (!input.read(text.data(), size) || input.peek() != std::char_traits<char>::eof() || input.bad())
+        throw InvalidArgumentException("Не удалось прочитать файл целиком");
+    input.close();
+    metadata.readMs = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    const auto book = Layout(std::move(text), settings.repeats, metadata, progress);
+    Notify(progress, Phase::Preparing);
+    Dataset data{book.GetOccurrences(), metadata, {}, {}};
+    const auto measured = PrepareTextQueries(data, settings);
+    return MeasureDataset(kind, measured, data, progress);
+}
+
+std::vector<Result> RunBook(Kind kind, const Settings& settings, const Book& book, const Progress& progress) {
+    ValidateSettings(settings);
+    Notify(progress, Phase::Preparing);
+    Dataset data{book.GetOccurrences(), {}, {}, {}};
+    data.metadata.source = Source::Book;
+    const auto measured = PrepareTextQueries(data, settings);
+    return MeasureDataset(kind, measured, data, progress);
+}
+
 void WriteCsv(std::ostream& output, const std::vector<Result>& results) {
     output.imbue(std::locale::classic());
+    // Старый формат сохраняется для существующей серии на сгенерированных данных.
+    const bool textSources = std::any_of(results.begin(), results.end(), [](const auto& row) {
+        return row.source != Source::Generated;
+    });
     output << std::fixed << std::setprecision(6)
            << "experiment,structure,N,U,seed,repeats,initial_buckets,growth_factor,final_buckets,rehashes,"
               "nonempty_buckets,max_chain,current_collisions,load_factor,structural_bytes,position_bytes,"
-              "layout_ms,build_ms,hit_ns,miss_ns,alphabetical_ms\n";
+              "layout_ms,build_ms,hit_ns,miss_ns,alphabetical_ms";
+    if (textSources) output << ",source,file_name,file_bytes,read_ms";
+    output << '\n';
     for (const auto& row : results) {
         const auto& s = row.settings;
         output << KindName(row.kind) << ',' << (row.structure == Structure::Hash ? "HashMap" : "AVLTree")
@@ -238,8 +339,22 @@ void WriteCsv(std::ostream& output, const std::vector<Result>& results) {
             output << ',' << row.finalBuckets << ',' << row.rehashes << ',' << row.nonEmptyBuckets
                    << ',' << row.maxChain << ',' << row.collisions << ',' << row.load << ',';
         }
-        output << row.structuralBytes << ',' << row.positionBytes << ',' << row.layoutMs << ',' << row.buildMs << ','
-               << row.hitNs << ',' << row.missNs << ',' << row.alphabeticalMs << '\n';
+        output << row.structuralBytes << ',' << row.positionBytes << ',';
+        if (row.source != Source::Book) output << row.layoutMs;
+        output << ',' << row.buildMs << ',' << row.hitNs << ',' << row.missNs << ',' << row.alphabeticalMs;
+        if (textSources) {
+            if (row.source == Source::File) {
+                output << ",file,\"";
+                for (char ch : row.fileName) {
+                    if (ch == '"') output << '"';
+                    output << ch;
+                }
+                output << "\"," << row.fileBytes << ',' << row.readMs;
+            } else {
+                output << (row.source == Source::Book ? ",book,,," : ",generated,,,");
+            }
+        }
+        output << '\n';
     }
     if (!output) throw std::runtime_error("Не удалось записать CSV");
 }

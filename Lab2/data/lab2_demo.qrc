@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/demo">
+        <file>small.txt</file>
+        <file>mixed.txt</file>
+        <file>large.txt</file>
+        <file>stress.txt</file>
+    </qresource>
+</RCC>
