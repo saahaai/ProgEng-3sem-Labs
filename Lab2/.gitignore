@@ -1,0 +1,15 @@
+# Дополнительные правила Lab2. Общие правила IDE, CMake и .DS_Store заданы в ../.gitignore.
+/build/
+/build-*/
+/Testing/
+/CMakeUserPresets.json
+.vscode/
+.vs/
+
+# Временные файлы редакторов и байткод Python
+*.tmp
+*.swp
+*.swo
+*~
+__pycache__/
+*.py[cod]

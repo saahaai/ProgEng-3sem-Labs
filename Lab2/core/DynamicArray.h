@@ -3,6 +3,8 @@
 
 #include "../errors/exceptions.h"
 #include <limits>
+#include <type_traits>
+#include <utility>
 
 template <typename T>
 class DynamicArray {
@@ -31,6 +33,7 @@ public:
     void Resize(int newSize);
 
     void push_back(const T& value);
+    void push_back(T&& value);
     void pop_back();
 
 private:
@@ -42,6 +45,9 @@ private:
     int NextCapacity(int required) const;
     void CheckIndex(int index) const;
     void Swap(DynamicArray<T>& other) noexcept;
+    void TransferTo(T* newData);
+    template <typename U>
+    void Append(U&& value);
 };
 
 template <typename T>
@@ -247,6 +253,16 @@ int DynamicArray<T>::GetCapacity() const {
 }
 
 template <typename T>
+void DynamicArray<T>::TransferTo(T* newData) {
+    for (int i = 0; i < size_; ++i) {
+        if constexpr (std::is_nothrow_move_assignable_v<T> || !std::is_copy_assignable_v<T>)
+            newData[i] = std::move(data_[i]);
+        else
+            newData[i] = data_[i];
+    }
+}
+
+template <typename T>
 void DynamicArray<T>::Reserve(int newCapacity) {
     CheckAllocationSize(newCapacity);
     if (newCapacity <= capacity_) {
@@ -255,9 +271,7 @@ void DynamicArray<T>::Reserve(int newCapacity) {
 
     T* newData = new T[newCapacity]();
     try {
-        for (int i = 0; i < size_; ++i) {
-            newData[i] = data_[i];
-        }
+        TransferTo(newData);
     } catch (...) {
         delete[] newData;
         throw;
@@ -280,19 +294,7 @@ void DynamicArray<T>::Resize(int newSize) {
     }
 
     if (newSize > capacity_) {
-        int newCapacity = NextCapacity(newSize);
-        T* newData = new T[newCapacity]();
-        try {
-            for (int i = 0; i < size_; ++i) {
-                newData[i] = data_[i];
-            }
-        } catch (...) {
-            delete[] newData;
-            throw;
-        }
-        delete[] data_;
-        data_ = newData;
-        capacity_ = newCapacity;
+        Reserve(NextCapacity(newSize));
     } else if (newSize > size_) {
         for (int i = size_; i < newSize; ++i) {
             data_[i] = T{};
@@ -307,6 +309,20 @@ void DynamicArray<T>::Resize(int newSize) {
 
 template <typename T>
 void DynamicArray<T>::push_back(const T& value) {
+    Append(value);
+}
+
+template <typename T>
+void DynamicArray<T>::push_back(T&& value) {
+    if constexpr (std::is_move_assignable_v<T>)
+        Append(std::move(value));
+    else
+        Append(value);
+}
+
+template <typename T>
+template <typename U>
+void DynamicArray<T>::Append(U&& value) {
     if (size_ == std::numeric_limits<int>::max()) {
         throw OverflowException("DynamicArray::push_back: переполнение размера");
     }
@@ -316,10 +332,9 @@ void DynamicArray<T>::push_back(const T& value) {
         const int newCapacity = NextCapacity(size_ + 1);
         T* newData = new T[newCapacity]();
         try {
-            for (int i = 0; i < size_; ++i) {
-                newData[i] = data_[i];
-            }
-            newData[size_] = value;
+            // value может ссылаться на элемент старого массива.
+            newData[size_] = std::forward<U>(value);
+            TransferTo(newData);
         } catch (...) {
             delete[] newData;
             throw;
@@ -329,7 +344,7 @@ void DynamicArray<T>::push_back(const T& value) {
         data_ = newData;
         capacity_ = newCapacity;
     } else {
-        data_[size_] = value;
+        data_[size_] = std::forward<U>(value);
     }
     ++size_;
 }

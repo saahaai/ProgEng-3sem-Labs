@@ -1,0 +1,223 @@
+#include "Test.h"
+#include "BookTab.h"
+#include "MainWindow.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTableView>
+#include <QTableWidget>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QThread>
+#include <QTimer>
+
+namespace {
+
+template <class Widget>
+Widget& Find(QWidget& parent, const char* name) {
+    auto* widget = parent.findChild<Widget*>(name);
+    CHECK(widget != nullptr);
+    return *widget;
+}
+
+template <class Ready>
+void Wait(Ready ready) {
+    QElapsedTimer timer;
+    timer.start();
+    while (!ready() && timer.elapsed() < 10000) {
+        QApplication::processEvents();
+        QThread::msleep(1);
+    }
+    CHECK(ready());
+}
+
+void Click(QWidget& window, const char* name) {
+    auto& button = Find<QPushButton>(window, name);
+    CHECK(button.isEnabled());
+    button.click();
+}
+
+void SetNumber(QWidget& window, const char* name, int value) {
+    Find<QSpinBox>(window, name).setValue(value);
+}
+
+QString Status(QWidget& window, const char* name) { return Find<QLabel>(window, name).text(); }
+
+void PickFile(QWidget& window, const char* action, const QString& path, const QString& filter = {}) {
+    bool submitted = false;
+    QTimer timer;
+    QObject::connect(&timer, &QTimer::timeout, &window, [&] {
+        auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        if (!dialog) return;
+        timer.stop();
+        if (!filter.isEmpty()) dialog->selectNameFilter(filter);
+        // Заполняем то же поле, которое редактирует пользователь.
+        auto* name = dialog->findChild<QLineEdit*>("fileNameEdit");
+        if (name) name->setText(path);
+        static_cast<QDialog*>(dialog)->accept();
+        submitted = !dialog->isVisible();
+        if (!submitted) dialog->reject();
+    });
+    timer.start(10);
+    Click(window, action);
+    if (!submitted) throw std::runtime_error(std::string(action) + ": " + path.toStdString());
+}
+
+QByteArray Contents(const QString& path) {
+    QFile input(path);
+    CHECK(input.open(QIODevice::ReadOnly));
+    return input.readAll();
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    QApplication app(argc, argv);
+    app.setAttribute(Qt::AA_DontUseNativeDialogs);
+    app.setQuitOnLastWindowClosed(false);
+    return Run({
+        {"Демо, страницы, поиск, смена структуры и переход", [] {
+            MainWindow window;
+            window.show();
+            auto& tabs = Find<QTabWidget>(window, "mainTabs");
+            auto& index = Find<QTableView>(window, "indexTable");
+            auto& page = Find<QSpinBox>(window, "pageNumber");
+            auto& query = Find<QLineEdit>(window, "query");
+            Click(window, "demoText");
+            Click(window, "buildBook");
+            Wait([&] { return index.model()->rowCount() > 0; });
+            CHECK(Status(window, "indexAgreement").contains("совпадают"));
+            CHECK(Find<QPlainTextEdit>(window, "pageText").toPlainText().startsWith("1  │  Ель"));
+            Click(window, "nextPage");
+            CHECK(page.value() == 2);
+            Click(window, "previousPage");
+            CHECK(page.value() == 1);
+            page.setValue(page.maximum());
+            CHECK(page.value() > 2);
+            tabs.setCurrentIndex(1);
+            int fullCount = index.model()->rowCount();
+            query.setText(" «ЁЖ!» ");
+            Click(window, "searchWord");
+            CHECK(index.model()->rowCount() == 1);
+            CHECK(index.model()->index(0, 0).data().toString() == "ёж");
+            Find<QComboBox>(window, "indexStructure").setCurrentIndex(1);
+            CHECK(index.model()->index(0, 0).data().toString() == "ёж");
+            Find<QCheckBox>(window, "details").setChecked(true);
+            CHECK(index.model()->index(0, 1).data().toString().contains("(1, 1)"));
+            auto& pages = Find<QComboBox>(window, "wordPage");
+            pages.setCurrentIndex(pages.count() - 1);
+            int destination = pages.currentData().toInt();
+            Click(window, "goToWordPage");
+            CHECK(tabs.currentIndex() == 0 && page.value() == destination);
+            tabs.setCurrentIndex(1);
+            query.setText("отсутствующее-слово");
+            Click(window, "searchWord");
+            CHECK(index.model()->rowCount() == 0 && Status(window, "indexStatus").contains("отсутствует"));
+            Click(window, "showAll");
+            CHECK(index.model()->rowCount() == fullCount);
+        }},
+        {"Загрузка UTF-8, отклонение плохого файла и экспорт TXT/CSV", [] {
+            QTemporaryDir dir;
+            CHECK(dir.isValid());
+            const auto text = dir.filePath("исходник.txt");
+            const auto bad = dir.filePath("ошибка.txt");
+            for (const auto& input : {std::pair<QString, QByteArray>{text, "Ёж, ёж! Word 2\nЁЖ\n"},
+                                      std::pair<QString, QByteArray>{bad, "\xED\xA0\x80"}}) {
+                QFile file(input.first);
+                CHECK(file.open(QIODevice::WriteOnly) && file.write(input.second) == input.second.size());
+            }
+            MainWindow window;
+            window.show();
+            auto& source = Find<QPlainTextEdit>(window, "sourceText");
+            auto& tabs = Find<QTabWidget>(window, "mainTabs");
+            PickFile(window, "loadText", text);
+            Wait([&] { return source.toPlainText().startsWith("Ёж, ёж!"); });
+            PickFile(window, "loadText", bad);
+            Wait([&] { return Status(window, "bookStatus").contains("Unicode"); });
+            CHECK(source.toPlainText().startsWith("Ёж, ёж!"));
+            Click(window, "buildBook");
+            Wait([&] { return Status(window, "indexAgreement").contains("совпадают"); });
+            tabs.setCurrentIndex(1);
+            const auto csv = dir.filePath("индекс.csv");
+            PickFile(window, "exportIndex", csv);
+            Wait([&] { return Status(window, "indexStatus") == "Указатель сохранён"; });
+            CHECK(Contents(csv).contains("ёж,\"1\""));
+            Find<QCheckBox>(window, "details").setChecked(true);
+            const auto txt = dir.filePath("индекс.txt");
+            PickFile(window, "exportIndex", txt, "Текст (*.txt)");
+            Wait([&] { return Status(window, "indexStatus") == "Указатель сохранён"; });
+            CHECK(Contents(txt).contains("ёж\t(1, 1)"));
+        }},
+        {"Ошибочный формат страницы сохраняет последнюю книгу и одиночные режимы", [] {
+            MainWindow window;
+            window.show();
+            auto& table = Find<QTableView>(window, "indexTable");
+            auto& structure = Find<QComboBox>(window, "bookStructure");
+            auto& indexStructure = Find<QComboBox>(window, "indexStructure");
+            structure.setCurrentIndex(1);
+            Find<QCheckBox>(window, "autoBuckets").setChecked(false);
+            SetNumber(window, "buckets", 1);
+            Click(window, "demoText");
+            Click(window, "buildBook");
+            Wait([&] { return table.model()->rowCount() > 0; });
+            CHECK(indexStructure.count() == 1 && indexStructure.currentText() == "HashMap");
+            int size = table.model()->rowCount();
+            SetNumber(window, "lineSize", 1);
+            Click(window, "buildBook");
+            Wait([&] { return Status(window, "bookStatus").contains("фрагмент длиннее строки"); });
+            CHECK(table.model()->rowCount() == size);
+            Click(window, "clearText");
+            structure.setCurrentIndex(2);
+            CHECK(!Find<QSpinBox>(window, "buckets").isEnabled());
+            Click(window, "buildBook");
+            Wait([&] { return indexStructure.currentText() == "AVLTree"; });
+            CHECK(table.model()->rowCount() == 0);
+            CHECK(!Find<QSpinBox>(window, "pageNumber").isEnabled());
+        }},
+        {"Три эксперимента, график, CSV и закрытие во время измерений", [] {
+            QTemporaryDir dir;
+            CHECK(dir.isValid());
+            MainWindow window;
+            window.show();
+            Find<QTabWidget>(window, "mainTabs").setCurrentIndex(2);
+            auto& kinds = Find<QComboBox>(window, "experimentKind");
+            auto& table = Find<QTableWidget>(window, "experimentTable");
+            auto& run = Find<QPushButton>(window, "runExperiment");
+            CHECK(Find<QSpinBox>(window, "experimentN").toolTip().contains("повторы"));
+            CHECK(Find<QSpinBox>(window, "experimentU").toolTip().contains("не больше N"));
+            CHECK(Find<QSpinBox>(window, "experimentGrowth").toolTip().contains("число корзин"));
+            SetNumber(window, "experimentN", 1000);
+            Click(window, "runExperiment");
+            CHECK(Status(window, "experimentStatus").contains("не может превышать"));
+            SetNumber(window, "experimentU", 250);
+            SetNumber(window, "experimentRepeats", 2);
+            for (int mode = 0; mode < 3; ++mode) {
+                kinds.setCurrentIndex(mode);
+                Click(window, "runExperiment");
+                CHECK(!run.isEnabled());
+                Wait([&] { return run.isEnabled(); });
+                CHECK(table.rowCount() == (mode == 0 ? 2 : mode == 1 ? 4 : 9));
+                CHECK(table.horizontalHeaderItem(1)->text() == "Построение, мс");
+                CHECK(table.horizontalHeaderItem(5)->text() == "Оценка памяти, КиБ");
+                CHECK(table.horizontalHeaderItem(14)->text() == "N" && table.item(0, 14)->text() == "1000");
+                Find<QComboBox>(window, "chartMetric").setCurrentIndex(6 + mode);
+                CHECK(!window.grab().isNull());
+            }
+            const auto csv = dir.filePath("опыт.csv");
+            PickFile(window, "exportExperiment", csv);
+            CHECK(Contents(csv).contains("automatic,HashMap,1000,250"));
+            Click(window, "runExperiment");
+            CHECK(!window.close());
+            Wait([&] { return !window.isVisible(); });
+        }}
+    });
+}

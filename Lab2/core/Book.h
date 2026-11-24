@@ -8,7 +8,7 @@
 #include "HashMap.h"
 #include "DynamicArray.h"
 #include "AVLTree.h"
-#include "exceptions.h"
+#include "../errors/exceptions.h"
 
 struct Position {
     std::size_t page;
@@ -24,7 +24,6 @@ struct BookPage {
     DynamicArray<std::string> lines;
 };
 
-// Ключ AVL: word уже нормализован по правилам Book.
 struct WordKey {
     std::string word;
     static bool Less(const std::string& a, const std::string& b);
@@ -37,7 +36,6 @@ struct IndexEntry {
     DynamicArray<Position> positions;
 };
 
-// None позволяет измерять построение индексов отдельно от разметки.
 enum class IndexMode { None, Hash, AVL, Both };
 
 class Book {
@@ -85,7 +83,6 @@ public:
     const DynamicArray<WordOccurrence>& GetOccurrences() const { return occurrences_; }
     IndexMode GetMode() const { return mode_; }
 
-    // Эти методы не выполняют разметку повторно и пригодны для бенчмарков.
     static HashIndex BuildHashIndex(const DynamicArray<WordOccurrence>& occurrences,
                                     std::size_t initialBuckets = 16,
                                     bool autoRehash = true, std::size_t growthFactor = 2);
@@ -93,18 +90,20 @@ public:
     const HashIndex& GetHashIndex() const { return hashIndex_; }
     const AVLIndex& GetAVLIndex() const { return avlIndex_; }
 
-    // Один поисковый ключ: пустой запрос или несколько слов дают пустую строку.
-    // Некорректный UTF-8 диагностируется исключением.
     static std::string NormalizeQuery(const std::string& query);
+    static void ValidateUtf8(const std::string& text);
     const Positions* FindHash(const std::string& word) const;
     const Positions* FindAVL(const std::string& word) const;
     static DynamicArray<std::size_t> UniquePages(const Positions& positions);
     DynamicArray<std::size_t> FindHashPages(const std::string& word) const;
     DynamicArray<std::size_t> FindAVLPages(const std::string& word) const;
 
-    // Возвращают самостоятельные снимки указателя, а не ссылки на его узлы.
-    DynamicArray<IndexEntry> GetHashAlphabeticalIndex() const;
-    DynamicArray<IndexEntry> GetAVLAlphabeticalIndex() const;
+    static DynamicArray<IndexEntry> AlphabeticalIndex(const HashIndex& index);
+    static DynamicArray<IndexEntry> AlphabeticalIndex(const AVLIndex& index);
+    DynamicArray<IndexEntry> GetHashAlphabeticalIndex() const { return AlphabeticalIndex(hashIndex_); }
+    DynamicArray<IndexEntry> GetAVLAlphabeticalIndex() const { return AlphabeticalIndex(avlIndex_); }
+    static bool EqualIndexes(const DynamicArray<IndexEntry>& first,
+                             const DynamicArray<IndexEntry>& second);
 };
 
 inline bool Book::IsWordCharacter(char32_t c) {
@@ -162,7 +161,6 @@ inline void Book::AppendUtf8(std::string& text, char32_t c) {
     }
 }
 
-// Общий алгоритм выделения слов и для текста, и для поискового запроса.
 template <typename Visitor>
 inline void Book::ForEachWord(const std::string& text, Visitor&& visit) {
     std::string word;
@@ -246,7 +244,6 @@ inline void Book::LayoutText() {
         fragmentLength = 0;
     };
     std::size_t i = 0;
-    // Начальный BOM файла UTF-8 не является частью отображаемого текста.
     if (text_.compare(0, 3, "\xEF\xBB\xBF") == 0) i = 3;
     while (i < text_.size()) {
         std::size_t start = i;
@@ -257,10 +254,7 @@ inline void Book::LayoutText() {
     PlaceFragment();
 }
 
-// Один строгий порядок для обоих индексов.
 inline bool WordKey::Less(const std::string& a, const std::string& b) {
-    // Смешанное слово относится к алфавиту первой буквы, даже если начинается с цифры.
-    // Чистые числа — отдельная группа; цифровые составные ключи (12-34) — последняя.
     auto category = [](const std::string& s) {
         bool digitsOnly = !s.empty();
         std::size_t i = 0;
@@ -275,7 +269,6 @@ inline bool WordKey::Less(const std::string& a, const std::string& b) {
     int ca = category(a), cb = category(b);
     if (ca != cb) return ca < cb;
     if (ca == 2) {
-        // Сравнение числовой величины без преобразования в int/long long.
         std::size_t ia = a.find_first_not_of('0');
         std::size_t ib = b.find_first_not_of('0');
         if (ia == std::string::npos) ia = a.size();
@@ -284,8 +277,6 @@ inline bool WordKey::Less(const std::string& a, const std::string& b) {
         if (la != lb) return la < lb;
         int cmp = a.compare(ia, la, b, ib, lb);
         if (cmp != 0) return cmp < 0;
-        // Равные по величине числа с разным написанием — разные ключи,
-        // иначе AVL объединил бы, например, 2 и 002, а HashMap — нет.
         return a.size() < b.size();
     }
     auto rank = [](char32_t c) -> char32_t {
@@ -294,7 +285,7 @@ inline bool WordKey::Less(const std::string& a, const std::string& b) {
         if (c >= U'a' && c <= U'z') return 33 + c - U'a';
         if (c >= U'0' && c <= U'9') return 59 + c - U'0';
         if (c == U'-') return 69;
-        return 70 + c; // Для допустимых ключей Book сюда не попадаем.
+        return 70 + c;
     };
     std::size_t ia = 0, ib = 0;
     while (ia < a.size() && ib < b.size()) {
@@ -313,7 +304,6 @@ inline void Book::AddPosition(Positions& positions, Position position) {
     positions.push_back(position);
 }
 
-// Предусловие: occurrences перечислены в порядке появления в тексте.
 template <typename Index, typename MakeKey>
 inline void Book::FillIndex(Index& index, const DynamicArray<WordOccurrence>& occurrences,
                             MakeKey&& makeKey) {
@@ -363,6 +353,11 @@ inline const BookPage& Book::GetPage(std::size_t pageNumber) const {
     return pages_.GetRef(static_cast<int>(pageNumber - 1));
 }
 
+inline void Book::ValidateUtf8(const std::string& text) {
+    std::size_t i = 0;
+    while (i < text.size()) ReadUtf8(text, i);
+}
+
 inline std::string Book::NormalizeQuery(const std::string& query) {
     std::string result;
     bool multiple = false;
@@ -403,7 +398,6 @@ inline DynamicArray<std::size_t> Book::FindAVLPages(const std::string& word) con
     return positions ? UniquePages(*positions) : DynamicArray<std::size_t>{};
 }
 
-// Пирамидальная сортировка: O(U log U) сравнений, O(1) дополнительной памяти.
 inline void Book::SortEntries(DynamicArray<IndexEntry>& entries) {
     auto siftDown = [&](int root, int count) {
         while (root < count / 2) {
@@ -423,27 +417,44 @@ inline void Book::SortEntries(DynamicArray<IndexEntry>& entries) {
     }
 }
 
-inline DynamicArray<IndexEntry> Book::GetHashAlphabeticalIndex() const {
-    DynamicArray<IndexEntry> result;
-    if (hashIndex_.Size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+inline DynamicArray<IndexEntry> Book::AlphabeticalIndex(const HashIndex& index) {
+    if (index.Size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw OverflowException("Book: слишком большой указатель");
-    result.Reserve(static_cast<int>(hashIndex_.Size()));
-    hashIndex_.ForEach([&](const std::string& word, const Positions& positions) {
+    DynamicArray<IndexEntry> result;
+    result.Reserve(static_cast<int>(index.Size()));
+    index.ForEach([&](const std::string& word, const Positions& positions) {
         result.push_back(IndexEntry{word, positions});
     });
     SortEntries(result);
     return result;
 }
 
-inline DynamicArray<IndexEntry> Book::GetAVLAlphabeticalIndex() const {
-    DynamicArray<IndexEntry> result;
-    if (avlIndex_.Size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+inline DynamicArray<IndexEntry> Book::AlphabeticalIndex(const AVLIndex& index) {
+    if (index.Size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw OverflowException("Book: слишком большой указатель");
-    result.Reserve(static_cast<int>(avlIndex_.Size()));
-    avlIndex_.Traverse(TreeOrder::LKP, [&](const WordKey& key, const Positions& positions) {
+    DynamicArray<IndexEntry> result;
+    result.Reserve(static_cast<int>(index.Size()));
+    index.Traverse(TreeOrder::LKP, [&](const WordKey& key, const Positions& positions) {
         result.push_back(IndexEntry{key.word, positions});
     });
     return result;
+}
+
+inline bool Book::EqualIndexes(const DynamicArray<IndexEntry>& first,
+                               const DynamicArray<IndexEntry>& second) {
+    if (first.GetSize() != second.GetSize()) return false;
+    for (int i = 0; i < first.GetSize(); ++i) {
+        const auto& left = first.GetRef(i);
+        const auto& right = second.GetRef(i);
+        if (left.word != right.word || left.positions.GetSize() != right.positions.GetSize())
+            return false;
+        for (int j = 0; j < left.positions.GetSize(); ++j) {
+            const auto& a = left.positions.GetRef(j);
+            const auto& b = right.positions.GetRef(j);
+            if (a.page != b.page || a.line != b.line) return false;
+        }
+    }
+    return true;
 }
 
 #endif

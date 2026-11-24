@@ -1,0 +1,16 @@
+foreach(suite hashmap hashmap_rehash utf8 book_layout word_key book_indexes containers)
+    add_executable(test_${suite} test_${suite}.cpp)
+    target_link_libraries(test_${suite} PRIVATE lab2_core)
+    add_test(NAME ${suite} COMMAND test_${suite})
+endforeach()
+
+if(LAB2_BUILD_GUI)
+    add_executable(test_gui test_gui.cpp)
+    target_link_libraries(test_gui PRIVATE lab2_widgets)
+    add_test(NAME gui_offscreen COMMAND test_gui)
+    set_tests_properties(gui_offscreen PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+endif()
+
+add_executable(test_experiments test_experiments.cpp)
+target_link_libraries(test_experiments PRIVATE lab2_experiments)
+add_test(NAME experiments COMMAND test_experiments)

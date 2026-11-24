@@ -1,0 +1,231 @@
+#include "BookTab.h"
+#include "Ui.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFile>
+#include <QFileDialog>
+#include <QFontDatabase>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPlainTextEdit>
+#include <QProgressBar>
+#include <QSignalBlocker>
+#include <QSplitter>
+#include <QTextStream>
+#include <QVBoxLayout>
+
+namespace {
+const char* demoText =
+    "Ель и ёлка. Ёж шёл по лесу, а ёжик остался дома.\n"
+    "Привет,мир! Ёж и ёж встретились у старой ели.\n"
+    "HashMap и AVLTree хранят указатель с координатами.\n"
+    "Word, word-2, BOOK и lab2 — английские ключи.\n"
+    "Числа: 10, 2, 002, 0, 100000000000000000000000.\n"
+    "Смешанные ключи: 2книга, 3books, data-2026 и 12-34.\n"
+    "Исходное написание, знаки препинания и 🌿 остаются на страницах.";
+
+void field(QGridLayout* layout, int row, int column, const QString& name, QWidget* widget) {
+    auto* label = new QLabel(name);
+    label->setBuddy(widget);
+    layout->addWidget(label, row, column);
+    layout->addWidget(widget, row, column + 1);
+}
+}
+
+QString readBookText(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) throw std::runtime_error(file.errorString().toStdString());
+    auto bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError) throw std::runtime_error(file.errorString().toStdString());
+    Book::ValidateUtf8(std::string(bytes.constData(), static_cast<std::size_t>(bytes.size())));
+    return QString::fromUtf8(bytes);
+}
+
+BookTab::BookTab(QWidget* parent) : QWidget(parent) {
+    auto* layout = new QVBoxLayout(this);
+    auto* settings = new QGridLayout;
+    pageSize_ = spinBox("pageSize", 1, 1000000, 150);
+    lineSize_ = spinBox("lineSize", 1, 1000000, 54);
+    buckets_ = spinBox("buckets", 1, 1000000, 16);
+    structures_ = new QComboBox;
+    structures_->setObjectName("bookStructure");
+    structures_->addItem("HashMap и AVLTree", static_cast<int>(IndexMode::Both));
+    structures_->addItem("HashMap", static_cast<int>(IndexMode::Hash));
+    structures_->addItem("AVLTree", static_cast<int>(IndexMode::AVL));
+    automatic_ = new QCheckBox("Автоперестройка");
+    automatic_->setObjectName("autoBuckets");
+    automatic_->setChecked(true);
+    buildButton_ = button("buildBook", "Построить книгу");
+    buildButton_->setProperty("primary", true);
+    field(settings, 0, 0, "Символов на странице", pageSize_);
+    field(settings, 0, 2, "Символов в строке", lineSize_);
+    field(settings, 1, 0, "Начальные корзины", buckets_);
+    field(settings, 1, 2, "Структура", structures_);
+    settings->addWidget(automatic_, 0, 4);
+    settings->addWidget(buildButton_, 1, 4);
+    layout->addLayout(settings);
+
+    auto* pane = new QSplitter;
+    pane->setChildrenCollapsible(false);
+    auto* input = new QWidget;
+    auto* inputLayout = new QVBoxLayout(input);
+    inputLayout->setContentsMargins(0, 0, 8, 0);
+    auto* actions = new QHBoxLayout;
+    loadButton_ = button("loadText", "Открыть .txt…");
+    demoButton_ = button("demoText", "Демо");
+    clearButton_ = button("clearText", "Очистить");
+    for (auto* control : {loadButton_, demoButton_, clearButton_}) actions->addWidget(control);
+    actions->addStretch();
+    source_ = new QPlainTextEdit;
+    source_->setObjectName("sourceText");
+    source_->setPlaceholderText("Введите текст или откройте UTF-8 файл");
+    auto* sourceLabel = new QLabel("Исходный текст");
+    sourceLabel->setBuddy(source_);
+    inputLayout->addWidget(sourceLabel);
+    inputLayout->addLayout(actions);
+    inputLayout->addWidget(source_);
+    pane->addWidget(input);
+
+    auto* output = new QWidget;
+    auto* outputLayout = new QVBoxLayout(output);
+    outputLayout->setContentsMargins(8, 0, 0, 0);
+    auto* navigation = new QHBoxLayout;
+    previous_ = button("previousPage", "←");
+    previous_->setAccessibleName("Предыдущая страница");
+    next_ = button("nextPage", "→");
+    next_->setAccessibleName("Следующая страница");
+    page_ = spinBox("pageNumber", 1, 1, 1);
+    page_->setAccessibleName("Номер страницы");
+    page_->setKeyboardTracking(false);
+    pageCount_ = new QLabel;
+    navigation->addWidget(previous_);
+    navigation->addWidget(page_);
+    navigation->addWidget(pageCount_);
+    navigation->addWidget(next_);
+    navigation->addStretch();
+    pageText_ = new QPlainTextEdit;
+    pageText_->setObjectName("pageText");
+    pageText_->setReadOnly(true);
+    pageText_->setLineWrapMode(QPlainTextEdit::NoWrap);
+    pageText_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    outputLayout->addWidget(new QLabel("Страница книги"));
+    outputLayout->addLayout(navigation);
+    outputLayout->addWidget(pageText_);
+    pane->addWidget(output);
+    pane->setSizes({500, 500});
+    layout->addWidget(pane, 1);
+
+    summary_ = new QLabel("Книга ещё не построена");
+    summary_->setObjectName("bookSummary");
+    status_ = new QLabel;
+    status_->setObjectName("bookStatus");
+    status_->setWordWrap(true);
+    progress_ = new QProgressBar;
+    progress_->setRange(0, 0);
+    progress_->hide();
+    layout->addWidget(summary_);
+    layout->addWidget(status_);
+    layout->addWidget(progress_);
+
+    connect(buildButton_, &QPushButton::clicked, this, &BookTab::build);
+    connect(loadButton_, &QPushButton::clicked, this, &BookTab::load);
+    connect(demoButton_, &QPushButton::clicked, this, [this] { source_->setPlainText(QString::fromUtf8(demoText)); });
+    connect(clearButton_, &QPushButton::clicked, source_, &QPlainTextEdit::clear);
+    connect(previous_, &QPushButton::clicked, page_, &QSpinBox::stepDown);
+    connect(next_, &QPushButton::clicked, page_, &QSpinBox::stepUp);
+    connect(page_, &QSpinBox::valueChanged, this, &BookTab::renderPage);
+    connect(source_, &QPlainTextEdit::textChanged, this, &BookTab::markEdited);
+    for (auto* box : {pageSize_, lineSize_, buckets_})
+        connect(box, &QSpinBox::valueChanged, this, &BookTab::markEdited);
+    connect(automatic_, &QCheckBox::toggled, this, &BookTab::markEdited);
+    connect(structures_, &QComboBox::currentIndexChanged, this, [this] {
+        const bool hashEnabled = static_cast<IndexMode>(structures_->currentData().toInt()) != IndexMode::AVL;
+        buckets_->setEnabled(hashEnabled);
+        automatic_->setEnabled(hashEnabled);
+        markEdited();
+    });
+
+    build_.onFinished(this, [this](const auto& result, const QString& error) {
+        setBusy(false, error);
+        if (!result) return;
+        document_ = *result;
+        const auto& book = document_->book;
+        {
+            const QSignalBlocker block(page_);
+            page_->setMaximum(qMax(1, static_cast<int>(book.PageCount())));
+            page_->setValue(1);
+        }
+        renderPage();
+        const auto unique = document_->hasHash() ? book.GetHashIndex().Size() : book.GetAVLIndex().Size();
+        summary_->setText(QString("Страниц: %1   ·   Вхождений: %2   ·   Уникальных ключей: %3")
+                              .arg(number(book.PageCount()), number(book.GetOccurrences().GetSize()), number(unique)));
+        if (onBookBuilt) onBookBuilt(document_);
+    });
+    load_.onFinished(this, [this](const auto& result, const QString& error) {
+        setBusy(false, error);
+        if (result) source_->setPlainText(*result);
+    });
+    renderPage();
+}
+
+void BookTab::setBusy(bool busy, const QString& message) {
+    busy_ = busy;
+    status_->setText(message);
+    progress_->setVisible(busy);
+    source_->setReadOnly(busy);
+    for (auto* control : {buildButton_, loadButton_, demoButton_, clearButton_})
+        control->setDisabled(busy);
+    for (auto* box : {pageSize_, lineSize_}) box->setDisabled(busy);
+    structures_->setDisabled(busy);
+    const bool hashEnabled = !busy && static_cast<IndexMode>(structures_->currentData().toInt()) != IndexMode::AVL;
+    buckets_->setEnabled(hashEnabled);
+    automatic_->setEnabled(hashEnabled);
+}
+
+void BookTab::markEdited() {
+    if (document_) status_->setText("Параметры или текст изменены. Постройте книгу заново.");
+}
+
+void BookTab::build() {
+    auto source = source_->toPlainText().toStdString();
+    const auto mode = static_cast<IndexMode>(structures_->currentData().toInt());
+    const int pageSize = pageSize_->value(), lineSize = lineSize_->value(), buckets = buckets_->value();
+    const bool resize = automatic_->isChecked();
+    setBusy(true, "Формирование страниц и указателя…");
+    build_.start([source = std::move(source), mode, pageSize, lineSize, buckets, resize]() mutable {
+        return BookDocumentPtr(std::make_shared<BookDocument>(std::move(source), pageSize, lineSize, mode, buckets, resize));
+    });
+}
+
+void BookTab::load() {
+    const auto path = QFileDialog::getOpenFileName(this, "Открыть текст UTF-8", {}, "Текстовые файлы (*.txt)");
+    if (path.isEmpty()) return;
+    setBusy(true, "Чтение файла…");
+    load_.start([path] { return readBookText(path); });
+}
+
+void BookTab::showPage(std::size_t page) {
+    if (document_ && page != 0 && page <= document_->book.PageCount()) page_->setValue(static_cast<int>(page));
+}
+
+void BookTab::renderPage() {
+    const auto count = document_ ? document_->book.PageCount() : 0;
+    page_->setEnabled(count != 0);
+    previous_->setEnabled(page_->value() > 1);
+    next_->setEnabled(static_cast<std::size_t>(page_->value()) < count);
+    pageCount_->setText(QString("из %1").arg(number(count)));
+    QString pageText;
+    if (count != 0) {
+        QTextStream output(&pageText);
+        const auto& lines = document_->book.GetPage(page_->value()).lines;
+        const int width = QString::number(lines.GetSize()).size();
+        for (int i = 0; i < lines.GetSize(); ++i) {
+            if (i > 0) output << '\n';
+            output << QString::number(i + 1).rightJustified(width) << "  │  " << utf8(lines.GetRef(i));
+        }
+        output.flush();
+    }
+    pageText_->setPlainText(pageText);
+}
