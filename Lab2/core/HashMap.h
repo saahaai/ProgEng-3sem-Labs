@@ -55,9 +55,11 @@ private:
     static std::size_t GrowLimit(std::size_t count) noexcept {
         return count / 4 * 3 + (count % 4 * 3) / 4;
     }
+
 public:
     explicit HashMap(std::size_t init_bucketCount = 16,
                      bool autoRehash = true, std::size_t growthFactor = 2);
+
     HashMap(const HashMap&) = delete;
     HashMap& operator=(const HashMap&) = delete;
     HashMap(HashMap&& other) noexcept;
@@ -69,31 +71,40 @@ public:
     bool Remove(const std::string& key);
     void Rehash(std::size_t newBucketCount);
 
-    bool ContainsKey(const std::string& key) const { return Find(key) != nullptr; }
+    bool ContainsKey(const std::string& key) const {
+        return Find(key) != nullptr;
+    }
+
     TValue& Get(const std::string& key) {
         auto* value = Find(key);
         if (!value) throw InvalidArgumentException("HashMap: ключ не найден");
         return *value;
     }
+
     const TValue& Get(const std::string& key) const {
         const auto* value = Find(key);
         if (!value) throw InvalidArgumentException("HashMap: ключ не найден");
         return *value;
     }
+
     void Add(std::string key, TValue value) {
         if (!Insert(std::move(key), std::move(value)))
             throw InvalidArgumentException("HashMap: вставка невозможна");
     }
+
     void RemoveOrThrow(const std::string& key) {
         if (!Remove(key)) throw InvalidArgumentException("HashMap: ключ не найден");
     }
+
     std::size_t Size() const { return size_; }
     std::size_t BucketCount() const { return bucketCount_; }
     std::size_t GetCount() const { return Size(); }
     std::size_t GetCapacity() const { return BucketCount(); }
+
     double LoadFactor() const {
         return bucketCount_ ? static_cast<double>(size_) / bucketCount_ : 0.0;
     }
+
     std::size_t NonEmptyBucketCount() const;
     std::size_t MaxChainLength() const;
     std::size_t RehashCount() const { return rehashCount_; }

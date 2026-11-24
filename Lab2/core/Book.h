@@ -27,8 +27,14 @@ struct BookPage {
 struct WordKey {
     std::string word;
     static bool Less(const std::string& a, const std::string& b);
-    bool operator<(const WordKey& other) const { return Less(word, other.word); }
-    bool operator==(const WordKey& other) const { return word == other.word; }
+
+    bool operator<(const WordKey& other) const {
+        return Less(word, other.word);
+    }
+
+    bool operator==(const WordKey& other) const {
+        return word == other.word;
+    }
 };
 
 struct IndexEntry {
