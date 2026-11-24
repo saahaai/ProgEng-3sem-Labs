@@ -39,7 +39,6 @@ if(LAB2_BUILD_GUI)
     add_library(lab2_widgets STATIC app/MainWindow.cpp app/BookTab.cpp app/IndexTab.cpp
                                     app/ExperimentsTab.cpp app/ResultsChart.cpp ${LAB2_DEMO_RESOURCES})
     target_include_directories(lab2_widgets PUBLIC app)
-    # Lab1 uses "emit" as a local variable name.
     target_compile_definitions(lab2_widgets PUBLIC QT_NO_KEYWORDS)
     target_link_libraries(lab2_widgets PUBLIC Qt6::Widgets Qt6::Concurrent lab2_experiments)
     add_executable(Lab2 app/main.cpp)

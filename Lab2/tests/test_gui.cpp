@@ -60,7 +60,6 @@ void PickFile(QWidget& window, const char* action, const QString& path, const QS
         if (!dialog) return;
         timer.stop();
         if (!filter.isEmpty()) dialog->selectNameFilter(filter);
-        // Заполняем то же поле, которое редактирует пользователь.
         auto* name = dialog->findChild<QLineEdit*>("fileNameEdit");
         if (name) name->setText(path);
         static_cast<QDialog*>(dialog)->accept();
@@ -78,7 +77,7 @@ QByteArray Contents(const QString& path) {
     return input.readAll();
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);

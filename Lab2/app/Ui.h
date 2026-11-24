@@ -10,7 +10,6 @@ inline QSpinBox* spinBox(const char* name, int min, int max, int initial) {
     box->setRange(min, max);
     box->setValue(initial);
     box->setGroupSeparatorShown(true);
-    // Размер поля задаётся отдельно, чтобы Fusion сам размещал кнопки со стрелками.
     box->setMinimumHeight(30);
     return box;
 }

@@ -40,7 +40,7 @@ void Write(const std::filesystem::path& path, const std::string& text) {
 
 const Settings settings{1, 1, 2, 16, 4, 2026};
 
-} // namespace
+}
 
 int main() {
     return Run({

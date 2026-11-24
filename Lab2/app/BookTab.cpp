@@ -42,7 +42,7 @@ std::shared_ptr<const std::string> readBookText(const QString& path) {
     return text;
 }
 
-} // namespace
+}
 
 BookTab::BookTab(QWidget* parent) : QWidget(parent) {
     Q_INIT_RESOURCE(lab2_demo);

@@ -332,7 +332,6 @@ void DynamicArray<T>::Append(U&& value) {
         const int newCapacity = NextCapacity(size_ + 1);
         T* newData = new T[newCapacity]();
         try {
-            // value может ссылаться на элемент старого массива.
             newData[size_] = std::forward<U>(value);
             TransferTo(newData);
         } catch (...) {

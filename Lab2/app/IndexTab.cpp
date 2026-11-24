@@ -34,7 +34,7 @@ QString locations(const Book::Positions& positions, bool details) {
     return result;
 }
 
-} // namespace
+}
 
 class IndexModel : public QAbstractTableModel {
     const DynamicArray<IndexEntry>* rows_ = nullptr;
@@ -97,7 +97,6 @@ void writeIndex(const QString& path, bool csv, bool details, const DynamicArray<
     output << (csv ? "Слово," : "Слово\t") << (details ? "Координаты\n" : "Страницы\n");
     for (int i = 0; i < entries.GetSize(); ++i) {
         const auto& entry = entries.GetRef(i);
-        // Нормализованный ключ и координаты не содержат кавычек.
         output << utf8(entry.word) << (csv ? ",\"" : "\t") << locations(entry.positions, details)
                << (csv ? "\"\n" : "\n");
     }
@@ -197,7 +196,7 @@ const DynamicArray<IndexEntry>* IndexTab::entries() const {
 }
 
 void IndexTab::setBook(BookDocumentPtr document) {
-    const auto old = std::move(document_); // Модель использует прежний снимок до сброса.
+    const auto old = std::move(document_);
     document_ = std::move(document);
     {
         QSignalBlocker blocked(structure_);

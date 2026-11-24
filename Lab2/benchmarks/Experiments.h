@@ -58,4 +58,4 @@ std::vector<Result> RunBook(Kind kind, const Settings& settings, const Book& boo
                             const Progress& progress = {});
 void WriteCsv(std::ostream& output, const std::vector<Result>& results);
 
-} // namespace experiments
+}

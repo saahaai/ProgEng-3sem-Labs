@@ -64,7 +64,6 @@ std::string GenerateText(const Settings& settings, std::mt19937& rng) {
     keys.reserve(settings.occurrences);
     for (std::size_t i = 0; i < settings.unique; ++i) keys.push_back(i);
     while (keys.size() < settings.occurrences) keys.push_back(rng() % settings.unique);
-    // Вместе с mt19937 эта перестановка воспроизводится и между реализациями STL.
     for (std::size_t i = keys.size(); i > 1; --i) std::swap(keys[i - 1], keys[rng() % i]);
 
     std::string text;
@@ -262,7 +261,7 @@ std::vector<Result> MeasureDataset(Kind kind, const Settings& settings, const Da
     return results;
 }
 
-} // namespace
+}
 
 std::vector<Result> Run(Kind kind, const Settings& settings, const Progress& progress) {
     ValidateSettings(settings);
@@ -317,7 +316,6 @@ std::vector<Result> RunBook(Kind kind, const Settings& settings, const Book& boo
 
 void WriteCsv(std::ostream& output, const std::vector<Result>& results) {
     output.imbue(std::locale::classic());
-    // Старый формат сохраняется для существующей серии на сгенерированных данных.
     const bool textSources = std::any_of(results.begin(), results.end(), [](const auto& row) {
         return row.source != Source::Generated;
     });
@@ -358,4 +356,4 @@ void WriteCsv(std::ostream& output, const std::vector<Result>& results) {
     }
     if (!output) throw std::runtime_error("Не удалось записать CSV");
 }
-} // namespace experiments
+}
