@@ -38,7 +38,7 @@ private:
 
     std::size_t bucketCount_;
     std::size_t size_;
-    UnqPtr<UnqPtr<Node>[]> buckets_;
+    UnqPtr<UnqPtr<Node>[]> buckets_; // лучше переделать через DynamicArray
     bool autoRehash_;
     std::size_t growthFactor_;
     std::size_t rehashCount_ = 0;
@@ -113,8 +113,12 @@ public:
     }
     std::size_t CollisionCount() const { return size_ - NonEmptyBucketCount(); }
 
-    template <typename Visitor>
+    template <typename Visitor>              //необязательно
     void ForEach(Visitor&& visit) const;
+    // почитать про функтор
+    // Functor<A>
+    // func: A -> B
+    // fmap: Functor<A>, A -> B |-> Functor<B>
 };
 
 template <typename TValue>
@@ -268,4 +272,6 @@ void HashMap<TValue>::ForEach(Visitor&& visit) const {
         }
     }
 }
+
+
 #endif

@@ -51,7 +51,7 @@ public:
     using AVLIndex = AVLTree<WordKey, Positions>;
 
 private:
-    friend struct WordKey;
+    friend struct WordKey; // подумать над убиранием friend
     std::string text_;
     std::size_t pageCapacity_;
     std::size_t lineCapacity_;
@@ -330,13 +330,17 @@ inline Book::HashIndex Book::BuildHashIndex(const DynamicArray<WordOccurrence>& 
                                           std::size_t initialBuckets, bool autoRehash,
                                           std::size_t growthFactor) {
     HashIndex result(initialBuckets, autoRehash, growthFactor);
-    FillIndex(result, occurrences, [](const std::string& word) -> const std::string& { return word; });
+    FillIndex(result, occurrences, [](const std::string& word) -> const std::string& {
+        return word;
+    });
     return result;
 }
 
 inline Book::AVLIndex Book::BuildAVLIndex(const DynamicArray<WordOccurrence>& occurrences) {
     AVLIndex result;
-    FillIndex(result, occurrences, [](const std::string& word) { return WordKey{word}; });
+    FillIndex(result, occurrences, [](const std::string& word) {
+        return WordKey{word};
+    });
     return result;
 }
 

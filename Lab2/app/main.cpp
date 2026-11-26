@@ -1,9 +1,19 @@
+#include <iostream>
+#include <ostream>
+
 #include "MainWindow.h"
 
 #include <QApplication>
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QTranslator>
+#include "Book.h"
+#include "HashMap.h"
+#include <iostream>
+
+
+// до 90 можно доделать так чтобы искать подстроки в алф указателе(уже в выводе по сути). + исправить замечания
+
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
