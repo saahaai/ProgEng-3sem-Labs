@@ -9,6 +9,7 @@
 #include "DynamicArray.h"
 #include "AVLTree.h"
 #include "../errors/exceptions.h"
+#include "Utf8.h"
 
 struct Position {
     std::size_t page;
@@ -51,7 +52,6 @@ public:
     using AVLIndex = AVLTree<WordKey, Positions>;
 
 private:
-    friend struct WordKey; // подумать над убиранием friend
     std::string text_;
     std::size_t pageCapacity_;
     std::size_t lineCapacity_;
@@ -63,8 +63,6 @@ private:
 
     static bool IsWordCharacter(char32_t c);
     static char32_t ToLower(char32_t c);
-    static char32_t ReadUtf8(const std::string& text, std::size_t& i);
-    static void AppendUtf8(std::string& text, char32_t c);
     static bool IsWhitespace(char32_t c);
     std::size_t PageLimit(std::size_t pageNumber) const;
     void LayoutText();
@@ -125,48 +123,6 @@ inline char32_t Book::ToLower(char32_t c) {
     return c;
 }
 
-inline char32_t Book::ReadUtf8(const std::string& text, std::size_t& i) {
-    if (i >= text.size()) throw InvalidArgumentException("Book: выход за границы UTF-8 строки");
-    unsigned char first = static_cast<unsigned char>(text[i]);
-    if (first <= 0x7F) { ++i; return first; }
-    std::size_t length;
-    char32_t code;
-    if (first >= 0xC2 && first <= 0xDF) { length = 2; code = first & 0x1F; }
-    else if (first >= 0xE0 && first <= 0xEF) { length = 3; code = first & 0x0F; }
-    else if (first >= 0xF0 && first <= 0xF4) { length = 4; code = first & 0x07; }
-    else throw InvalidArgumentException("Book: некорректный UTF-8");
-    if (length > text.size() - i) throw InvalidArgumentException("Book: неполный UTF-8 символ");
-    for (std::size_t j = 1; j < length; ++j) {
-        unsigned char byte = static_cast<unsigned char>(text[i + j]);
-        if ((byte & 0xC0) != 0x80) throw InvalidArgumentException("Book: некорректный UTF-8");
-        code = (code << 6) | (byte & 0x3F);
-    }
-    if ((length == 3 && code < 0x800) || (length == 4 && code < 0x10000) ||
-        (code >= 0xD800 && code <= 0xDFFF) || code > 0x10FFFF)
-        throw InvalidArgumentException("Book: недопустимый Unicode-символ");
-    i += length;
-    return code;
-}
-
-inline void Book::AppendUtf8(std::string& text, char32_t c) {
-    if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
-        throw InvalidArgumentException("Book: недопустимый Unicode-символ");
-    if (c <= 0x7F) text.push_back(static_cast<char>(c));
-    else if (c <= 0x7FF) {
-        text.push_back(static_cast<char>(0xC0 | (c >> 6)));
-        text.push_back(static_cast<char>(0x80 | (c & 0x3F)));
-    } else if (c <= 0xFFFF) {
-        text.push_back(static_cast<char>(0xE0 | (c >> 12)));
-        text.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
-        text.push_back(static_cast<char>(0x80 | (c & 0x3F)));
-    } else {
-        text.push_back(static_cast<char>(0xF0 | (c >> 18)));
-        text.push_back(static_cast<char>(0x80 | ((c >> 12) & 0x3F)));
-        text.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
-        text.push_back(static_cast<char>(0x80 | (c & 0x3F)));
-    }
-}
-
 template <typename Visitor>
 inline void Book::ForEachWord(const std::string& text, Visitor&& visit) {
     std::string word;
@@ -178,11 +134,11 @@ inline void Book::ForEachWord(const std::string& text, Visitor&& visit) {
         }
     };
     while (i < text.size()) {
-        char32_t c = ReadUtf8(text, i);
-        if (IsWordCharacter(c)) AppendUtf8(word, ToLower(c));
+        char32_t c = Utf8::ReadUtf8(text, i);
+        if (IsWordCharacter(c)) Utf8::AppendUtf8(word, ToLower(c));
         else if (c == U'-' && !word.empty() && i < text.size()) {
             std::size_t nextIndex = i;
-            if (IsWordCharacter(ReadUtf8(text, nextIndex))) word.push_back('-');
+            if (IsWordCharacter(Utf8::ReadUtf8(text, nextIndex))) word.push_back('-');
             else SaveWord();
         } else SaveWord();
     }
@@ -253,7 +209,7 @@ inline void Book::LayoutText() {
     if (text_.compare(0, 3, "\xEF\xBB\xBF") == 0) i = 3;
     while (i < text_.size()) {
         std::size_t start = i;
-        char32_t c = ReadUtf8(text_, i);
+        char32_t c = Utf8::ReadUtf8(text_, i);
         if (IsWhitespace(c)) PlaceFragment();
         else { fragment.append(text_, start, i - start); ++fragmentLength; }
     }
@@ -265,7 +221,7 @@ inline bool WordKey::Less(const std::string& a, const std::string& b) {
         bool digitsOnly = !s.empty();
         std::size_t i = 0;
         while (i < s.size()) {
-            char32_t c = Book::ReadUtf8(s, i);
+            char32_t c = Utf8::ReadUtf8(s, i);
             if ((c >= U'а' && c <= U'я') || c == U'ё') return 0;
             if (c >= U'a' && c <= U'z') return 1;
             if (c < U'0' || c > U'9') digitsOnly = false;
@@ -295,8 +251,8 @@ inline bool WordKey::Less(const std::string& a, const std::string& b) {
     };
     std::size_t ia = 0, ib = 0;
     while (ia < a.size() && ib < b.size()) {
-        char32_t ra = rank(Book::ReadUtf8(a, ia));
-        char32_t rb = rank(Book::ReadUtf8(b, ib));
+        char32_t ra = rank(Utf8::ReadUtf8(a, ia));
+        char32_t rb = rank(Utf8::ReadUtf8(b, ib));
         if (ra != rb) return ra < rb;
     }
     return ia == a.size() && ib < b.size();
@@ -365,7 +321,9 @@ inline const BookPage& Book::GetPage(std::size_t pageNumber) const {
 
 inline void Book::ValidateUtf8(const std::string& text) {
     std::size_t i = 0;
-    while (i < text.size()) ReadUtf8(text, i);
+    while (i < text.size()) {
+        Utf8::ReadUtf8(text, i);
+    }
 }
 
 inline std::string Book::NormalizeQuery(const std::string& query) {

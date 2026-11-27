@@ -42,7 +42,8 @@ if(LAB2_BUILD_GUI)
     target_compile_definitions(lab2_widgets PUBLIC QT_NO_KEYWORDS)
     target_link_libraries(lab2_widgets PUBLIC Qt6::Widgets Qt6::Concurrent lab2_experiments)
     add_executable(Lab2 app/main.cpp
-            core/KMP.h)
+            core/KMP.h
+            core/Utf8.h)
     target_link_libraries(Lab2 PRIVATE lab2_widgets)
 endif()
 

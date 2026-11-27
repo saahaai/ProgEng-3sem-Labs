@@ -22,6 +22,7 @@ class IndexTab : public QWidget {
     BackgroundJob<bool> export_;
     IndexModel* model_;
     QComboBox* structure_;
+    QComboBox* searchMode_;
     QComboBox* pages_;
     QCheckBox* details_;
     QLineEdit* query_;

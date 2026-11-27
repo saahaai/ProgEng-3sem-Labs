@@ -9,6 +9,7 @@
 #include <new>
 #include "UnqPtr.h"
 #include "../errors/exceptions.h"
+#include "DynamicArray.h"
 
 constexpr std::uint64_t FNV_OFFSET_BASIS = 14695981039346656037ULL;
 constexpr std::uint64_t FNV_PRIME = 1099511628211ULL;
@@ -36,20 +37,26 @@ private:
         }
     };
 
-    std::size_t bucketCount_;
     std::size_t size_;
-    UnqPtr<UnqPtr<Node>[]> buckets_; // лучше переделать через DynamicArray
+    DynamicArray<UnqPtr<Node>> buckets_;
     bool autoRehash_;
     std::size_t growthFactor_;
     std::size_t rehashCount_ = 0;
 
     static constexpr std::size_t MaxBuckets =
-        static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max()) / sizeof(UnqPtr<Node>);
+    static_cast<std::size_t>(
+        std::numeric_limits<int>::max()
+    ) / sizeof(UnqPtr<Node>);
 
     static auto AllocateBuckets(std::size_t count) {
         if (count > MaxBuckets)
-            throw OverflowException("HashMap: переполнение числа корзин");
-        return MakeUnqArray<UnqPtr<Node>>(count);
+            throw OverflowException(
+                "HashMap: переполнение числа корзин"
+            );
+
+        return DynamicArray<UnqPtr<Node>>(
+            static_cast<int>(count)
+        );
     }
 
     static std::size_t GrowLimit(std::size_t count) noexcept {
@@ -66,9 +73,13 @@ public:
     HashMap& operator=(HashMap&& other) noexcept;
 
     TValue* Find(const std::string& key);
+
     const TValue* Find(const std::string& key) const;
+
     bool Insert(std::string key, TValue value);
+
     bool Remove(const std::string& key);
+
     void Rehash(std::size_t newBucketCount);
 
     bool ContainsKey(const std::string& key) const {
@@ -96,21 +107,38 @@ public:
         if (!Remove(key)) throw InvalidArgumentException("HashMap: ключ не найден");
     }
 
-    std::size_t Size() const { return size_; }
-    std::size_t BucketCount() const { return bucketCount_; }
-    std::size_t GetCount() const { return Size(); }
-    std::size_t GetCapacity() const { return BucketCount(); }
+    std::size_t Size() const {
+        return size_;
+    }
+    std::size_t BucketCount() const {
+        return buckets_.GetSize();
+    }
+    std::size_t GetCount() const {
+        return Size();
+    }
+    std::size_t GetCapacity() const {
+        return BucketCount();
+    }
 
     double LoadFactor() const {
-        return bucketCount_ ? static_cast<double>(size_) / bucketCount_ : 0.0;
+        return buckets_.GetSize() ? static_cast<double>(size_) / buckets_.GetSize() : 0.0;
     }
 
     std::size_t NonEmptyBucketCount() const;
+
     std::size_t MaxChainLength() const;
-    std::size_t RehashCount() const { return rehashCount_; }
-    std::size_t EstimatedStructuralBytes() const {
-        return sizeof(*this) + bucketCount_ * sizeof(UnqPtr<Node>) + size_ * sizeof(Node);
+
+    std::size_t RehashCount() const {
+        return rehashCount_;
     }
+
+    std::size_t EstimatedStructuralBytes() const {
+        return sizeof(*this)
+            + static_cast<std::size_t>(buckets_.GetCapacity())
+                * sizeof(UnqPtr<Node>)
+            + size_ * sizeof(Node);
+    }
+
     std::size_t CollisionCount() const { return size_ - NonEmptyBucketCount(); }
 
     template <typename Visitor>              //необязательно
@@ -122,27 +150,35 @@ public:
 };
 
 template <typename TValue>
-HashMap<TValue>::HashMap(std::size_t init_bucketCount, bool autoRehash,
-                         std::size_t growthFactor)
-    : bucketCount_(init_bucketCount), size_(0), buckets_(nullptr),
-      autoRehash_(autoRehash), growthFactor_(growthFactor) {
+HashMap<TValue>::HashMap(
+    std::size_t init_bucketCount,
+    bool autoRehash,
+    std::size_t growthFactor
+)
+    : size_(0), buckets_(),
+      autoRehash_(autoRehash),
+      growthFactor_(growthFactor) {
+
     if (init_bucketCount == 0 || growthFactor < 2)
-        throw InvalidArgumentException("HashMap: неверные параметры таблицы");
-    buckets_ = AllocateBuckets(bucketCount_);
+        throw InvalidArgumentException(
+            "HashMap: неверные параметры таблицы"
+        );
+
+    buckets_ = AllocateBuckets(init_bucketCount);
 }
 
 template <typename TValue>
 HashMap<TValue>::HashMap(HashMap&& other) noexcept
-    : bucketCount_(std::exchange(other.bucketCount_, 0)),
-      size_(std::exchange(other.size_, 0)), buckets_(std::move(other.buckets_)),
-      autoRehash_(other.autoRehash_), growthFactor_(other.growthFactor_),
+    : size_(std::exchange(other.size_, 0)),
+      buckets_(std::move(other.buckets_)),
+      autoRehash_(other.autoRehash_),
+      growthFactor_(other.growthFactor_),
       rehashCount_(std::exchange(other.rehashCount_, 0)) {}
 
 template <typename TValue>
 HashMap<TValue>& HashMap<TValue>::operator=(HashMap&& other) noexcept {
     if (this != &other) {
         buckets_ = std::move(other.buckets_);
-        bucketCount_ = std::exchange(other.bucketCount_, 0);
         size_ = std::exchange(other.size_, 0);
         autoRehash_ = other.autoRehash_;
         growthFactor_ = other.growthFactor_;
@@ -153,9 +189,9 @@ HashMap<TValue>& HashMap<TValue>::operator=(HashMap&& other) noexcept {
 
 template <typename TValue>
 const TValue* HashMap<TValue>::Find(const std::string& key) const {
-    if (bucketCount_ == 0 || !buckets_) return nullptr;
-    std::size_t i = HashString(key) % bucketCount_;
-    const UnqPtr<Node>* current = &buckets_[i];
+    if (buckets_.GetSize() == 0) return nullptr;
+    std::size_t i = HashString(key) % buckets_.GetSize();
+    const UnqPtr<Node>* current = &buckets_.GetRef(i);
     while (*current) {
         if ((*current)->key == key) return &((*current)->value);
         current = &((*current)->next);
@@ -173,7 +209,7 @@ bool HashMap<TValue>::Insert(std::string key, TValue value) {
     if (Find(key)) return false;
     if (size_ == std::numeric_limits<std::size_t>::max())
         throw OverflowException("HashMap: переполнение размера");
-    std::size_t target = bucketCount_ == 0 ? 1 : bucketCount_;
+    std::size_t target = buckets_.GetSize() == 0 ? 1 : buckets_.GetSize();
     if (autoRehash_) {
         while (size_ + 1 > GrowLimit(target)) {
             if (target > MaxBuckets / growthFactor_)
@@ -183,27 +219,27 @@ bool HashMap<TValue>::Insert(std::string key, TValue value) {
     }
     const auto hash = HashString(key);
     auto ins = MakeUnq<Node>(std::move(key), std::move(value));
-    if (target != bucketCount_) Rehash(target);
-    const std::size_t i = hash % bucketCount_;
-    ins->next = std::move(buckets_[i]);
-    buckets_[i] = std::move(ins);
+    if (target != buckets_.GetSize()) Rehash(target);
+    const std::size_t i = hash % buckets_.GetSize();
+    ins->next = std::move(buckets_.GetRef(i));
+    buckets_.GetRef(i) = std::move(ins);
     ++size_;
     return true;
 }
 
 template <typename TValue>
 bool HashMap<TValue>::Remove(const std::string& key) {
-    if (bucketCount_ == 0 || !buckets_) return false;
-    std::size_t i = HashString(key) % bucketCount_;
-    UnqPtr<Node>* current = &buckets_[i];
+    if (buckets_.GetSize() == 0) return false;
+    std::size_t i = HashString(key) % buckets_.GetSize();
+    UnqPtr<Node>* current = &buckets_.GetRef(i);
     while (*current) {
         if ((*current)->key == key) {
             auto removed = std::move(*current);
             *current = std::move(removed->next);
             --size_;
-            if (autoRehash_ && bucketCount_ > 1 &&
+            if (autoRehash_ && buckets_.GetSize() > 1 &&
                 LoadFactor() < 0.375 / static_cast<double>(growthFactor_)) {
-                std::size_t target = bucketCount_ / growthFactor_;
+                std::size_t target = buckets_.GetSize() / growthFactor_;
                 if (target == 0) target = 1;
                 if (size_ <= GrowLimit(target)) {
                     try { Rehash(target); } catch (const std::bad_alloc&) {}
@@ -219,38 +255,50 @@ bool HashMap<TValue>::Remove(const std::string& key) {
 template <typename TValue>
 void HashMap<TValue>::Rehash(std::size_t newBucketCount) {
     if (newBucketCount == 0)
-        throw InvalidArgumentException("Rehash: число корзин должно быть больше 0");
-    if (newBucketCount == bucketCount_) return;
+        throw InvalidArgumentException(
+            "Rehash: число корзин должно быть больше 0"
+        );
+
+    const auto oldBucketCount = BucketCount();
+
+    if (newBucketCount == oldBucketCount) return;
+
     auto newBuckets = AllocateBuckets(newBucketCount);
-    for (std::size_t i = 0; i < bucketCount_; ++i) {
-        while (buckets_[i]) {
-            auto current = std::move(buckets_[i]);
-            buckets_[i] = std::move(current->next);
-            std::size_t newI = HashString(current->key) % newBucketCount;
-            current->next = std::move(newBuckets[newI]);
-            newBuckets[newI] = std::move(current);
+
+    for (std::size_t i = 0; i < oldBucketCount; ++i) {
+        while (buckets_.GetRef(i)) {
+            auto current = std::move(buckets_.GetRef(i));
+
+            buckets_.GetRef(i) = std::move(current->next);
+
+            std::size_t newI =
+                HashString(current->key) % newBucketCount;
+
+            current->next = std::move(newBuckets.GetRef(newI));
+            newBuckets.GetRef(newI) = std::move(current);
         }
     }
     buckets_ = std::move(newBuckets);
-    if (bucketCount_ != 0 && rehashCount_ != std::numeric_limits<std::size_t>::max())
+
+    if (oldBucketCount != 0 &&
+        rehashCount_ != std::numeric_limits<std::size_t>::max())
         ++rehashCount_;
-    bucketCount_ = newBucketCount;
 }
 
 template <typename TValue>
 std::size_t HashMap<TValue>::NonEmptyBucketCount() const {
     std::size_t count = 0;
-    for (std::size_t i = 0; i < bucketCount_; ++i)
-        if (buckets_[i]) ++count;
+    for (std::size_t i = 0; i < buckets_.GetSize(); ++i)
+        if (buckets_.GetRef(i)) ++count;
     return count;
 }
 
 template <typename TValue>
 std::size_t HashMap<TValue>::MaxChainLength() const {
     std::size_t maxLength = 0;
-    for (std::size_t i = 0; i < bucketCount_; ++i) {
+    for (std::size_t i = 0; i < buckets_.GetSize(); ++i) {
         std::size_t length = 0;
-        const UnqPtr<Node>* current = &buckets_[i];
+        const UnqPtr<Node>* current = &buckets_.GetRef(i);
         while (*current) {
             ++length;
             current = &((*current)->next);
@@ -263,8 +311,8 @@ std::size_t HashMap<TValue>::MaxChainLength() const {
 template <typename TValue>
 template <typename Visitor>
 void HashMap<TValue>::ForEach(Visitor&& visit) const {
-    for (std::size_t i = 0; i < bucketCount_; ++i) {
-        const UnqPtr<Node>* current = &buckets_[i];
+    for (std::size_t i = 0; i < buckets_.GetSize(); ++i) {
+        const UnqPtr<Node>* current = &buckets_.GetRef(i);
         while (*current) {
             const Node& node = **current;
             visit(node.key, node.value);

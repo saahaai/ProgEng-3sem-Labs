@@ -1,4 +1,4 @@
-foreach(suite hashmap hashmap_rehash utf8 book_layout word_key book_indexes containers)
+foreach(suite hashmap hashmap_rehash utf8 book_layout word_key book_indexes containers kmp)
     add_executable(test_${suite} test_${suite}.cpp)
     target_link_libraries(test_${suite} PRIVATE lab2_core)
     add_test(NAME ${suite} COMMAND test_${suite})

@@ -20,6 +20,8 @@
 #include <QThread>
 #include <QTimer>
 
+#include <vector>
+
 namespace {
 
 template <class Widget>
@@ -124,6 +126,83 @@ int main(int argc, char** argv) {
             CHECK(index.model()->rowCount() == 0 && Status(window, "indexStatus").contains("отсутствует"));
             Click(window, "showAll");
             CHECK(index.model()->rowCount() == fullCount);
+        }},
+        {"КМП на обеих структурах, координаты и сброс поиска", [] {
+            MainWindow window;
+            window.show();
+            Find<QPlainTextEdit>(window, "sourceText").setPlainText(
+                "СУПЕР-ЁЖ СУПЕР-ЁЖ Mini-ЁЖ BETA42 beta43 extra");
+            SetNumber(window, "pageSize", 32);
+            SetNumber(window, "lineSize", 15);
+            Click(window, "buildBook");
+            Wait([&] { return Status(window, "indexAgreement").contains("совпадают"); });
+            auto& tabs = Find<QTabWidget>(window, "mainTabs");
+            tabs.setCurrentIndex(1);
+            auto& table = Find<QTableView>(window, "indexTable");
+            auto& structure = Find<QComboBox>(window, "indexStructure");
+            auto& mode = Find<QComboBox>(window, "indexSearchMode");
+            auto& query = Find<QLineEdit>(window, "query");
+            const int fullCount = table.model()->rowCount();
+            CHECK(fullCount == 5);
+            CHECK(mode.currentText() == "Точный поиск");
+            mode.setCurrentIndex(1);
+            CHECK(mode.currentText() == "Поиск подстроки (КМП)");
+
+            using Result = std::vector<std::pair<QString, QString>>;
+            const auto results = [&] {
+                Result rows;
+                for (int i = 0; i < table.model()->rowCount(); ++i)
+                    rows.emplace_back(table.model()->index(i, 0).data().toString(),
+                                      table.model()->index(i, 1).data().toString());
+                return rows;
+            };
+            Find<QCheckBox>(window, "details").setChecked(true);
+            query.setText("-ЁЖ");
+            Click(window, "searchWord");
+            const auto hash = results();
+            CHECK(hash == Result{{"супер-ёж", "(1, 1), (2, 1)"}, {"mini-ёж", "(2, 2)"}});
+            CHECK(Status(window, "indexStatus") == "Найдено слов: 2");
+            structure.setCurrentIndex(1);
+            CHECK(results() == hash);
+            Find<QCheckBox>(window, "details").setChecked(false);
+            CHECK(results() == Result{{"супер-ёж", "1, 2"}, {"mini-ёж", "2"}});
+            table.selectRow(1);
+            CHECK(Find<QComboBox>(window, "wordPage").currentData().toInt() == 2);
+            Click(window, "goToWordPage");
+            CHECK(tabs.currentIndex() == 0 && Find<QSpinBox>(window, "pageNumber").value() == 2);
+
+            tabs.setCurrentIndex(1);
+            query.setText("TA4");
+            Click(window, "searchWord");
+            CHECK(results() == Result{{"beta42", "2"}, {"beta43", "2"}});
+            structure.setCurrentIndex(0);
+            CHECK(results() == Result{{"beta42", "2"}, {"beta43", "2"}});
+            query.setText(" «TA4!» ");
+            Click(window, "searchWord");
+            CHECK(results().empty() && Status(window, "indexStatus") == "Найдено слов: 0");
+            CHECK(!Find<QPushButton>(window, "goToWordPage").isEnabled());
+            query.clear();
+            CHECK(table.model()->rowCount() == fullCount);
+            Click(window, "searchWord");
+            CHECK(table.model()->rowCount() == fullCount);
+            query.setText("TA4");
+            Click(window, "searchWord");
+            mode.setCurrentIndex(0);
+            CHECK(results().empty());
+            mode.setCurrentIndex(1);
+            CHECK(table.model()->rowCount() == 2);
+
+            QTemporaryDir dir;
+            CHECK(dir.isValid());
+            const auto csv = dir.filePath("полный.csv");
+            PickFile(window, "exportIndex", csv);
+            Wait([&] { return Status(window, "indexStatus") == "Указатель сохранён"; });
+            const auto exported = Contents(csv);
+            CHECK(exported.count('\n') == fullCount + 1);
+            CHECK(exported.contains("extra,"));
+            CHECK(table.model()->rowCount() == 2);
+            Click(window, "showAll");
+            CHECK(query.text().isEmpty() && table.model()->rowCount() == fullCount);
         }},
         {"Загрузка UTF-8, отклонение плохого файла и экспорт TXT/CSV", [] {
             QTemporaryDir dir;

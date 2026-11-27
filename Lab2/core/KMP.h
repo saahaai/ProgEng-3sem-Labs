@@ -12,7 +12,7 @@ namespace KMP {
             throw OverflowException("pref_f - слишком длинная строка");
         }
         DynamicArray<int> a(static_cast<int>(pattern.size()), 0);
-        for (std::size_t i = 1; i < a.GetSize(); i++) {
+        for (int i = 1; i < a.GetSize(); i++) {
             int j = a[i - 1];
             while (j > 0 && pattern[i] != pattern[j]) {
                 j = a[j - 1];
@@ -30,7 +30,7 @@ namespace KMP {
             return true;
         }
         int j = 0;
-        for (int i = 0; i < text.length(); i++) {
+        for (std::size_t i = 0; i < text.size(); i++) {
             while (j > 0 && text[i] != pattern[j]) {
                 j = pref[j - 1];
             }

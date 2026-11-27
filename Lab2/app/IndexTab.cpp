@@ -1,4 +1,5 @@
 #include "IndexTab.h"
+#include "KMP.h"
 #include "Ui.h"
 
 #include <QAbstractTableModel>
@@ -15,6 +16,9 @@
 #include <QTableView>
 #include <QTextStream>
 #include <QVBoxLayout>
+
+#include <optional>
+#include <vector>
 
 namespace {
 
@@ -40,28 +44,33 @@ class IndexModel : public QAbstractTableModel {
     const DynamicArray<IndexEntry>* rows_ = nullptr;
     const Book::Positions* positions_ = nullptr;
     std::string word_;
-    bool filtered_ = false;
+    std::optional<std::vector<int>> matches_;
     bool details_ = false;
+
+    const IndexEntry& entryAt(int row) const {
+        return rows_->GetRef(matches_ ? (*matches_)[row] : row);
+    }
 
 public:
     using QAbstractTableModel::QAbstractTableModel;
 
     int rowCount(const QModelIndex& parent = {}) const override {
         if (parent.isValid()) return 0;
-        if (filtered_) return positions_ ? 1 : 0;
+        if (positions_) return 1;
+        if (matches_) return static_cast<int>(matches_->size());
         return rows_ ? rows_->GetSize() : 0;
     }
 
     int columnCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : 2; }
 
     const Book::Positions& positionsAt(int row) const {
-        return filtered_ ? *positions_ : rows_->GetRef(row).positions;
+        return positions_ ? *positions_ : entryAt(row).positions;
     }
 
     QVariant data(const QModelIndex& index, int role) const override {
         if (!index.isValid() || index.row() >= rowCount() || role != Qt::DisplayRole) return {};
         if (index.column() == 0)
-            return utf8(filtered_ ? word_ : rows_->GetRef(index.row()).word);
+            return utf8(positions_ ? word_ : entryAt(index.row()).word);
         return locations(positionsAt(index.row()), details_);
     }
 
@@ -73,11 +82,11 @@ public:
         return QAbstractTableModel::headerData(section, orientation, role);
     }
 
-    void setRows(const DynamicArray<IndexEntry>* rows, bool filtered, std::string word,
+    void setRows(const DynamicArray<IndexEntry>* rows, std::optional<std::vector<int>> matches, std::string word,
                  const Book::Positions* positions) {
         beginResetModel();
         rows_ = rows;
-        filtered_ = filtered;
+        matches_ = std::move(matches);
         word_ = std::move(word);
         positions_ = positions;
         endResetModel();
@@ -113,6 +122,11 @@ IndexTab::IndexTab(QWidget* parent) : QWidget(parent) {
     structure_->setAccessibleName("Структура указателя");
     details_ = new QCheckBox("Номера строк");
     details_->setObjectName("details");
+    searchMode_ = new QComboBox;
+    searchMode_->setObjectName("indexSearchMode");
+    searchMode_->setAccessibleName("Режим поиска");
+    searchMode_->addItem("Точный поиск", false);
+    searchMode_->addItem("Поиск подстроки (КМП)", true);
     query_ = new QLineEdit;
     query_->setObjectName("query");
     query_->setPlaceholderText("Слово для поиска");
@@ -122,6 +136,7 @@ IndexTab::IndexTab(QWidget* parent) : QWidget(parent) {
     showAll_ = button("showAll", "Весь указатель");
     controls->addWidget(structure_);
     controls->addWidget(details_);
+    controls->addWidget(searchMode_);
     controls->addWidget(query_, 1);
     controls->addWidget(search_);
     controls->addWidget(showAll_);
@@ -168,13 +183,27 @@ IndexTab::IndexTab(QWidget* parent) : QWidget(parent) {
     layout->addWidget(status_);
 
     connect(structure_, &QComboBox::currentIndexChanged, this, &IndexTab::showIndex);
+    connect(searchMode_, &QComboBox::currentIndexChanged, this, [this] {
+        query_->setPlaceholderText(searchMode_->currentData().toBool() ? "Подстрока для поиска"
+                                                                      : "Слово для поиска");
+        showIndex();
+    });
     connect(details_, &QCheckBox::toggled, this, [this](bool checked) {
         model_->setDetails(checked);
         selectPages();
     });
-    connect(search_, &QPushButton::clicked, this, [this] { filtered_ = true; showIndex(); });
+    connect(search_, &QPushButton::clicked, this, [this] {
+        filtered_ = !query_->text().isEmpty();
+        showIndex();
+    });
     connect(query_, &QLineEdit::returnPressed, search_, &QPushButton::click);
-    connect(showAll_, &QPushButton::clicked, this, [this] { filtered_ = false; query_->clear(); showIndex(); });
+    connect(query_, &QLineEdit::textChanged, this, [this](const QString& text) {
+        if (text.isEmpty() && filtered_) {
+            filtered_ = false;
+            showIndex();
+        }
+    });
+    connect(showAll_, &QPushButton::clicked, query_, &QLineEdit::clear);
     connect(table_->selectionModel(), &QItemSelectionModel::currentRowChanged, this, &IndexTab::selectPages);
     connect(jump_, &QPushButton::clicked, this, [this] {
         if (onPageRequested && pages_->currentIndex() >= 0) onPageRequested(pages_->currentData().toULongLong());
@@ -206,7 +235,8 @@ void IndexTab::setBook(BookDocumentPtr document) {
     }
     const bool available = document_ != nullptr;
     for (QWidget* control : {static_cast<QWidget*>(structure_), static_cast<QWidget*>(details_),
-                             static_cast<QWidget*>(query_), static_cast<QWidget*>(search_),
+                             static_cast<QWidget*>(searchMode_), static_cast<QWidget*>(query_),
+                             static_cast<QWidget*>(search_),
                              static_cast<QWidget*>(showAll_)})
         control->setEnabled(available);
     save_->setEnabled(available && !busy());
@@ -221,24 +251,40 @@ void IndexTab::setBook(BookDocumentPtr document) {
 }
 
 void IndexTab::showIndex() {
+    const auto* rows = entries();
+    const auto query = query_->text();
+    std::optional<std::vector<int>> matches;
     std::string key;
     const Book::Positions* positions = nullptr;
     try {
-        if (filtered_ && document_) {
-            const auto query = query_->text().toStdString();
-            key = Book::NormalizeQuery(query);
+        if (!rows || !filtered_ || query.isEmpty()) {
+            status_->clear();
+        } else if (searchMode_->currentData().toBool()) {
+            key = query.toLower().toStdString();
+            const auto prefix = KMP::PrefixFunction(key);
+            matches.emplace();
+            for (int i = 0; i < rows->GetSize(); ++i) {
+                if (KMP::Contains(rows->GetRef(i).word, key, prefix)) {
+                    matches->push_back(i);
+                }
+            }
+            status_->setText(QString("Найдено слов: %1").arg(matches->size()));
+        } else {
+            rows = nullptr;
+            key = Book::NormalizeQuery(query.toStdString());
             if (!key.empty())
                 positions = usesHash() ? document_->book.GetHashIndex().Find(key)
                                        : document_->book.GetAVLIndex().Find(WordKey{key});
+            if (key.empty()) status_->setText("Введите один поисковый ключ");
+            else status_->setText(positions ? "Слово найдено" : "Слово отсутствует в указателе");
         }
-        if (!filtered_) status_->clear();
-        else if (key.empty()) status_->setText("Введите один поисковый ключ");
-        else status_->setText(positions ? "Слово найдено" : "Слово отсутствует в указателе");
     } catch (const std::exception& error) {
+        rows = nullptr;
+        matches.reset();
         status_->setText(QString::fromUtf8(error.what()));
     }
-    model_->setRows(entries(), filtered_, std::move(key), positions);
-    if (filtered_ && positions) table_->selectRow(0);
+    model_->setRows(rows, std::move(matches), positions ? std::move(key) : std::string{}, positions);
+    if (positions) table_->selectRow(0);
     selectPages();
 }
 
