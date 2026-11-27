@@ -9,8 +9,10 @@
 #include <QTranslator>
 #include "Book.h"
 #include "HashMap.h"
-#include <iostream>
-
+#include <limits>
+#include "DynamicArray.h"
+#include "exceptions.h"
+#include "../core/KMP.h"
 
 // до 90 можно доделать так чтобы искать подстроки в алф указателе(уже в выводе по сути). + исправить замечания
 
