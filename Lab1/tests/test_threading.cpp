@@ -39,7 +39,6 @@ void ThreadOrdersAndChanges() {
         AVLTreeTestAccess::CheckThread(tree, Order::LKP);
         CheckAllThreads(tree);
     }
-    // Explicit LL, RR, LR and RL rotations with an active thread before each insertion.
     for (const auto& values : {std::vector<int>{3, 2, 1}, {1, 2, 3}, {3, 1, 2}, {1, 3, 2}}) {
         Tree rotated;
         for (int x : values) {
@@ -95,7 +94,7 @@ void ThreadMoveAndIndependentResults() {
     AVLTreeTestAccess::CheckThread(moved, Order::KPL);
     source.Insert(100);
     source.Thread();
-    source = std::move(moved); // Destroys a different, threaded destination.
+    source = std::move(moved);
     CHECK(moved.Empty());
     CHECK_EQUAL((moved.IsThreaded()), (false));
     AVLTreeTestAccess::CheckThread(source, Order::KPL);

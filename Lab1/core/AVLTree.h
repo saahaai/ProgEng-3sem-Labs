@@ -548,8 +548,13 @@ public:
     using PKLIterator = Iterator<Order::PKL>;
     using PLKIterator = Iterator<Order::PLK>;
 
-    template <Order O = Order::LKP> Iterator<O> begin() const { return Iterator<O>(DepthFirstTraversal<Node, O>(root_.Get())); }
-    template <Order O = Order::LKP> Iterator<O> end() const { return Iterator<O>(); }
+    template <Order O = Order::LKP> Iterator<O> begin() const {
+        return Iterator<O>(DepthFirstTraversal<Node, O>(root_.Get()));
+    }
+
+    template <Order O = Order::LKP> Iterator<O> end() const {
+        return Iterator<O>();
+    }
 
     bool Contains(const Key& value) const {
         return static_cast<bool>(FindNode(value));
@@ -559,8 +564,13 @@ public:
         CheckKey(value);
         return Node::RemoveNode(root_, value, *this);
     }
-    std::size_t Size() const noexcept { return size_; }
-    bool Empty() const noexcept { return size_ == 0; }
+    std::size_t Size() const noexcept {
+        return size_;
+    }
+
+    bool Empty() const noexcept {
+        return size_ == 0;
+    }
 
     std::string ToString(const std::string& format = "{К}(Л)[П]") const {
         CheckTextType();

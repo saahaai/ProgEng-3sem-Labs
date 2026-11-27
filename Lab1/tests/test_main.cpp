@@ -4,7 +4,6 @@
 #include <iostream>
 #include <utility>
 
-// test_basic.cpp
 void BasicOperations();
 void Rotations();
 void Sequences();
@@ -12,7 +11,6 @@ void TypesAndComparator();
 void LifetimeAndMove();
 void ComparisonExceptions();
 
-// test_functional.cpp
 void Traversals();
 void MapOperation();
 void WhereOperation();
@@ -20,7 +18,6 @@ void ReduceOperation();
 void FunctionalComparator();
 void FunctionalExceptions();
 
-// test_subtrees_merge.cpp
 void MergeCasesAndIndependence();
 void MergeComparatorAndThreads();
 void MergeExceptionsAndCleanup();
@@ -30,7 +27,6 @@ void SubtreeMatching();
 void SubtreeComparator();
 void SubtreeExceptions();
 
-// test_serialization.cpp
 void SerializationFormats();
 void SerializationTypes();
 void SerializationErrors();
@@ -42,12 +38,10 @@ void ParentPairsErrors();
 void ParentPairsExceptions();
 void ParentPairsExistingOperations();
 
-// test_threading.cpp
 void ThreadOrdersAndChanges();
 void ThreadMoveAndIndependentResults();
 void StructureTraversal();
 
-// test_types.cpp
 void VariantNumbersAndStrings();
 void VariantComplexAndFunctions();
 void VariantStudentsAndTeachers();
@@ -135,8 +129,6 @@ int main() {
                       << "\nЧто вывелось: неизвестное исключение"
                       << "\nЧто ожидалось: завершение сценария без необработанных исключений\n\n";
         }
-        // Ошибка не должна оставлять режим искусственного отказа следующей группе.
-        // Счётчики живых объектов не сбрасываем: так реальные утечки не скрываются.
         Tracked::throwOnCopy = false;
         Tracked::copiesBeforeThrow = -1;
         Tracked::comparisonsRemaining = nullptr;
