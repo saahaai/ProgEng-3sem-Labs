@@ -139,14 +139,12 @@ public:
             + size_ * sizeof(Node);
     }
 
-    std::size_t CollisionCount() const { return size_ - NonEmptyBucketCount(); }
+    std::size_t CollisionCount() const {
+        return size_ - NonEmptyBucketCount();
+    }
 
-    template <typename Visitor>              //необязательно
-    void ForEach(Visitor&& visit) const;
-    // почитать про функтор
-    // Functor<A>
-    // func: A -> B
-    // fmap: Functor<A>, A -> B |-> Functor<B>
+    template <typename Func>
+    void ForEach(Func&& visit) const;
 };
 
 template <typename TValue>
@@ -309,8 +307,8 @@ std::size_t HashMap<TValue>::MaxChainLength() const {
 }
 
 template <typename TValue>
-template <typename Visitor>
-void HashMap<TValue>::ForEach(Visitor&& visit) const {
+template <typename Func>
+void HashMap<TValue>::ForEach(Func&& visit) const {
     for (std::size_t i = 0; i < buckets_.GetSize(); ++i) {
         const UnqPtr<Node>* current = &buckets_.GetRef(i);
         while (*current) {

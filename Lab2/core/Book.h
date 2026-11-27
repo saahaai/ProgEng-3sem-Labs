@@ -123,8 +123,8 @@ inline char32_t Book::ToLower(char32_t c) {
     return c;
 }
 
-template <typename Visitor>
-inline void Book::ForEachWord(const std::string& text, Visitor&& visit) {
+template <typename Func>
+inline void Book::ForEachWord(const std::string& text, Func&& visit) {
     std::string word;
     std::size_t i = 0;
     auto SaveWord = [&]() {
