@@ -19,6 +19,12 @@ private:
     UnqPtr<Sequence<ShrdPtr<Edge<T, E>>>> out_;
     ShrdPtr<bool> traversing_;
 
+    void CheckMutation() const {
+        if (*traversing_.Get()) {
+            throw InvalidArgumentException("Node - изменение структуры во время обхода");
+        }
+    }
+
 public:
     Node(
     const T& data,
@@ -109,21 +115,25 @@ WeakPtr<const Edge<T, E>> Node<T, E>::GetOut(int index) const {
 
 template<typename T, typename E>
 void Node<T, E>::AddIn(const ShrdPtr<Edge<T, E>>& edge) {
+    CheckMutation();
     in_->Append(edge);
 }
 
 template<typename T, typename E>
 void Node<T, E>::AddOut(const ShrdPtr<Edge<T, E>>& edge) {
+    CheckMutation();
     out_->Append(edge);
 }
 
 template<typename T, typename E>
 void Node<T, E>::RemoveIn(int index) {
+    CheckMutation();
     in_->RemoveAt(index);
 }
 
 template<typename T, typename E>
 void Node<T, E>::RemoveOut(int index) {
+    CheckMutation();
     out_->RemoveAt(index);
 }
 

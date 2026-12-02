@@ -10,6 +10,8 @@
 #include <utility>
 #include "../errors/exceptions.h"
 #include <functional>
+#include <limits>
+#include <stdexcept>
 
 template<typename T, typename E>
 class Graph {
@@ -18,10 +20,30 @@ private:
     bool directed_;
     bool useArray_;
     ShrdPtr<bool> traversing_;
+    bool editing_ = false;
+
+    class EditGuard {
+    public:
+        explicit EditGuard(bool& editing) : editing_(editing) {
+            if (editing_) {
+                throw InvalidArgumentException("Graph - повторное изменение графа");
+            }
+            editing_ = true;
+        }
+
+        ~EditGuard() { editing_ = false; }
+
+        EditGuard(const EditGuard&) = delete;
+        EditGuard& operator=(const EditGuard&) = delete;
+
+    private:
+        bool& editing_;
+    };
 
     template<typename U>
     UnqPtr<Sequence<U>> CreateSequence() const;
     void CheckMutation() const;
+    void RemoveEdgeImpl(const WeakPtr<const Edge<T, E>>& edge);
 
     ShrdPtr<Node<T, E>> FindNode(const WeakPtr<const Node<T, E>>& node) const;
     ShrdPtr<Edge<T, E>> FindEdge(const WeakPtr<const Edge<T, E>>& edge) const;
@@ -85,6 +107,7 @@ Graph<T, E>::Graph(bool directed, bool useArray) : directed_(directed), useArray
 
 template<typename T, typename E>
 WeakPtr<const Node<T, E>> Graph<T, E>::AddNode(const T& data) {
+    EditGuard guard(editing_);
     CheckMutation();
 
     auto in = CreateSequence<ShrdPtr<Edge<T, E>>>();
@@ -152,6 +175,7 @@ ShrdPtr<Node<T, E>> Graph<T, E>::FindNode(const WeakPtr<const Node<T, E>>& node)
 
 template<typename T, typename E>
 WeakPtr<const Edge<T, E>> Graph<T, E>::AddEdge(const WeakPtr<const Node<T, E>>& from,const WeakPtr<const Node<T, E>>& to,const E& data) {
+    EditGuard guard(editing_);
     CheckMutation();
     auto start = FindNode(from);
     auto end = FindNode(to);
@@ -178,7 +202,13 @@ WeakPtr<const Edge<T, E>> Graph<T, E>::AddEdge(const WeakPtr<const Node<T, E>>& 
 
 template<typename T, typename E>
 void Graph<T, E>::RemoveEdge(const WeakPtr<const Edge<T, E>>& edge) {
+    EditGuard guard(editing_);
     CheckMutation();
+    RemoveEdgeImpl(edge);
+}
+
+template<typename T, typename E>
+void Graph<T, E>::RemoveEdgeImpl(const WeakPtr<const Edge<T, E>>& edge) {
     auto edgeS = edge.Lock();
     if (!edgeS) {
         throw InvalidArgumentException("RemoveEdge - некорректное ребро");
@@ -220,6 +250,7 @@ void Graph<T, E>::RemoveEdge(const WeakPtr<const Edge<T, E>>& edge) {
 
 template<typename T, typename E>
 void Graph<T, E>::RemoveNode(const WeakPtr<const Node<T, E>>& node) {
+    EditGuard guard(editing_);
     CheckMutation();
     auto target = FindNode(node);
     if (!target) {
@@ -236,11 +267,11 @@ void Graph<T, E>::RemoveNode(const WeakPtr<const Node<T, E>>& node) {
     });
 
     while (target->GetOutDegree() > 0) {
-        RemoveEdge(target->GetOut(0));
+        RemoveEdgeImpl(target->GetOut(0));
     }
 
     while (target->GetInDegree() > 0) {
-        RemoveEdge(target->GetIn(0));
+        RemoveEdgeImpl(target->GetIn(0));
     }
 
     nodes_->RemoveAt(node_index);
@@ -248,6 +279,7 @@ void Graph<T, E>::RemoveNode(const WeakPtr<const Node<T, E>>& node) {
 
 template<typename T, typename E>
 void Graph<T, E>::SetNodeData(const WeakPtr<const Node<T, E>>& node, const T& data) {
+    EditGuard guard(editing_);
     auto target = FindNode(node);
     if (!target) {
         throw InvalidArgumentException("SetNodeData - вершина не принадлежит графу");
@@ -259,7 +291,11 @@ template<typename T, typename E>
 int Graph<T, E>::GetEdgeCount() const {
     int count = 0;
     nodes_->ForEach([&count](const ShrdPtr<Node<T, E>>& current) {
-        count += current->GetOutDegree();
+        const int degree = current->GetOutDegree();
+        if (degree > std::numeric_limits<int>::max() - count) {
+            throw std::overflow_error("Graph::GetEdgeCount - переполнение счётчика рёбер");
+        }
+        count += degree;
     });
     return count;
 }
@@ -280,6 +316,7 @@ ShrdPtr<Edge<T, E>> Graph<T, E>::FindEdge(const WeakPtr<const Edge<T, E>>& edge)
 
 template<typename T, typename E>
 void Graph<T, E>::SetEdgeData(const WeakPtr<const Edge<T, E>>& edge,const E& data) {
+    EditGuard guard(editing_);
     auto edgeS = FindEdge(edge);
     if (!edgeS) {
         throw InvalidArgumentException("SetEdgeData - ребро не принадлежит графу");

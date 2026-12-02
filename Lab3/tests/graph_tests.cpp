@@ -511,34 +511,43 @@ void ReentrantAdd(bool directed, bool array) {
     struct Context {
         G& graph;
         decltype(to) target;
+        bool attempted = false;
     } context{graph, to};
     const CopyCallback data([](void* argument) {
         auto& ctx = *static_cast<Context*>(argument);
+        ctx.attempted = true;
         ctx.graph.RemoveNode(ctx.target);
     }, &context);
 
-    try {
-        auto edge = graph.AddEdge(from, to, data);
-        CHECK(!edge.Lock()->GetTo().Expired());
-    } catch (const InvalidArgumentException&) {
-        CHECK(graph.GetEdgeCount() == 0);
-        CHECK(graph.GetNodeCount() == (to.Expired() ? 1 : 2));
-        return;
-    }
+    ExpectThrow<InvalidArgumentException>([&] { graph.AddEdge(from, to, data); });
+    CHECK(context.attempted && !to.Expired());
+    CheckTopology(graph, 2, 0);
+
+    const CopyCallback ordinary([](void*) {}, nullptr);
+    auto edge = graph.AddEdge(from, to, ordinary);
     CheckTopology(graph, 2, 1);
+    graph.RemoveEdge(edge);
+    CHECK(edge.Expired());
+    CheckTopology(graph, 2, 0);
 }
 
 struct DestroyCallback {
     void (*action)(void*);
     void* argument;
+    bool& rejected;
     bool stored = false;
 
-    DestroyCallback(void (*action)(void*), void* argument) : action(action), argument(argument) {}
+    DestroyCallback(void (*action)(void*), void* argument, bool& rejected)
+        : action(action), argument(argument), rejected(rejected) {}
     DestroyCallback(const DestroyCallback& other)
-        : action(other.action), argument(other.argument), stored(true) {}
+        : action(other.action), argument(other.argument), rejected(other.rejected), stored(true) {}
     ~DestroyCallback() {
         if (stored) {
-            action(argument);
+            try {
+                action(argument);
+            } catch (const InvalidArgumentException&) {
+                rejected = true;
+            }
         }
     }
 };
@@ -549,6 +558,7 @@ void ReentrantRemove(bool directed, bool array) {
         G* graph = nullptr;
         WeakPtr<const Node<int, DestroyCallback>> precedingNode;
         bool armed = false;
+        bool rejected = false;
     } context;
     G graph(directed, array);
     auto earlier = graph.AddNode(1);
@@ -560,21 +570,22 @@ void ReentrantRemove(bool directed, bool array) {
         auto& ctx = *static_cast<Context*>(argument);
         if (ctx.armed) {
             ctx.armed = false;
-            try {
-                ctx.graph->RemoveNode(ctx.precedingNode);
-            } catch (const InvalidArgumentException&) {
-                // An implementation may reject structural reentry.
-            }
+            ctx.graph->RemoveNode(ctx.precedingNode);
         }
-    }, &context);
+    }, &context, context.rejected);
 
     auto edge = graph.AddEdge(target, later, data);
     context.armed = true;
     graph.RemoveNode(target);
+    CHECK(context.rejected);
+    CHECK(!earlier.Expired());
     CHECK(later.Lock());
     CHECK(target.Expired());
     CHECK(edge.Expired());
-    CheckTopology(graph, earlier.Expired() ? 1 : 2, 0);
+    CheckTopology(graph, 2, 0);
+    graph.RemoveNode(earlier);
+    CHECK(earlier.Expired());
+    CheckTopology(graph, 1, 0);
 }
 
 using EdgeSequence = Sequence<ShrdPtr<TestEdge>>;
@@ -593,12 +604,25 @@ void DirectNodeGuard(bool array) {
     auto edge = MakeShrd<TestEdge>("edge", first, second);
     first->AddOut(edge);
     second->AddIn(edge);
-    first->ForEachOut([&](const EdgeHandle&) {
+    const auto rejectMutation = [&](const EdgeHandle&) {
         CHECK(*flag);
+        ExpectThrow<InvalidArgumentException>([&] { first->AddOut(edge); });
+        ExpectThrow<InvalidArgumentException>([&] { second->AddIn(edge); });
         ExpectThrow<InvalidArgumentException>([&] { first->RemoveOut(0); });
         ExpectThrow<InvalidArgumentException>([&] { second->RemoveIn(0); });
+    };
+    first->ForEachOut(rejectMutation);
+    CHECK(!*flag);
+    ExpectThrow<CallbackError>([&] {
+        second->ForEachIn([&](const EdgeHandle& current) {
+            rejectMutation(current);
+            throw CallbackError{};
+        });
     });
-    CHECK(!*flag && second->GetInDegree() == 1);
+    CHECK(!*flag && first->GetOutDegree() == 1 && second->GetInDegree() == 1);
+    first->RemoveOut(0);
+    second->RemoveIn(0);
+    CHECK(first->GetOutDegree() == 0 && second->GetInDegree() == 0);
 }
 
 } // namespace
