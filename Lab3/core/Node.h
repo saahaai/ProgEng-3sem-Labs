@@ -17,12 +17,14 @@ private:
     T data_;
     UnqPtr<Sequence<ShrdPtr<Edge<T, E>>>> in_;
     UnqPtr<Sequence<ShrdPtr<Edge<T, E>>>> out_;
+    ShrdPtr<bool> traversing_;
 
 public:
     Node(
     const T& data,
     UnqPtr<Sequence<ShrdPtr<Edge<T, E>>>> in,
-    UnqPtr<Sequence<ShrdPtr<Edge<T, E>>>> out);
+    UnqPtr<Sequence<ShrdPtr<Edge<T, E>>>> out,
+    const ShrdPtr<bool>& traversing);
 
     Node(const Node&) = delete;
     Node& operator=(const Node&) = delete;
@@ -49,26 +51,29 @@ public:
 
     void ForEachOut(const std::function<void(const WeakPtr<const Edge<T, E>>&)>& action) const;
 
+    ShrdPtr<Edge<T, E>> FindOutEdge(const WeakPtr<const Edge<T, E>>& edge);
+
 };
 
 template<typename T, typename E>
-Node<T, E>::Node(const T& data,
+Node<T, E>::Node(
+    const T& data,
     UnqPtr<Sequence<ShrdPtr<Edge<T, E>>>> in,
-    UnqPtr<Sequence<ShrdPtr<Edge<T, E>>>> out)
-        : data_(data)
-        , in_(std::move(in))
-        , out_(std::move(out)) {
-            if (!in_ || !out_) {
-                throw NullPointerException(
-                    "Node::Node: in or out должны быть не nullptr"
-                );
-            }
-            if (in_->GetLength() != 0 || out_->GetLength() != 0) {
-                throw InvalidArgumentException(
-                    "Node::Node: последовательности должны быть пустыми"
-                );
-            }
+    UnqPtr<Sequence<ShrdPtr<Edge<T, E>>>> out,
+    const ShrdPtr<bool>& traversing
+)
+    : data_(data),
+      in_(std::move(in)),
+      out_(std::move(out)),
+      traversing_(traversing) {
 
+    if (!in_ || !out_ || !traversing_) {
+        throw NullPointerException("Node::Node - некорректные указатели");
+    }
+
+    if (in_->GetLength() != 0 || out_->GetLength() != 0) {
+        throw InvalidArgumentException("Node::Node - последовательности должны быть пустыми");
+    }
 }
 
 template<typename T, typename E>
@@ -124,16 +129,52 @@ void Node<T, E>::RemoveOut(int index) {
 
 template<typename T, typename E>
 void Node<T, E>::ForEachIn(const std::function<void(const WeakPtr<const Edge<T, E>>&)>& action) const {
-    in_->ForEach([&action](const ShrdPtr<Edge<T, E>>& edge) {
-        action(WeakPtr<const Edge<T, E>>(edge));
-    });
+    bool& flag = *traversing_.Get();
+    bool previous = std::exchange(flag, true);
+
+    try {
+        in_->ForEach([&action](const ShrdPtr<Edge<T, E>>& edge) {
+            action(WeakPtr<const Edge<T, E>>(edge));
+        });
+    } catch (...) {
+        flag = previous;
+        throw;
+    }
+
+    flag = previous;
 }
 
 template<typename T, typename E>
 void Node<T, E>::ForEachOut(const std::function<void(const WeakPtr<const Edge<T, E>>&)>& action) const {
-    out_->ForEach([&action](const ShrdPtr<Edge<T, E>>& edge) {
-        action(WeakPtr<const Edge<T, E>>(edge));
+    bool& flag = *traversing_.Get();
+    bool previous = std::exchange(flag, true);
+
+    try {
+        out_->ForEach([&action](const ShrdPtr<Edge<T, E>>& edge) {
+            action(WeakPtr<const Edge<T, E>>(edge));
+        });
+    } catch (...) {
+        flag = previous;
+        throw;
+    }
+
+    flag = previous;
+}
+
+
+template<typename T, typename E>
+ShrdPtr<Edge<T, E>> Node<T, E>::FindOutEdge(const WeakPtr<const Edge<T, E>>& edge) {
+    auto target = edge.Lock();
+    if (!target) {
+        return ShrdPtr<Edge<T, E>>();
+    }
+    ShrdPtr<Edge<T, E>> result;
+    out_->ForEach([&target, &result](const ShrdPtr<Edge<T, E>>& current) {
+        if (current.Get() == target.Get()) {
+            result = current;
+        }
     });
+    return result;
 }
 
 
