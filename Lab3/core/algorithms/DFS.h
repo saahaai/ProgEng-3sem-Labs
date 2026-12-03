@@ -15,7 +15,9 @@ NodeOrder<T, E> DFS(const Graph<T, E>& graph, const WeakPtr<const Node<T, E>>& s
 
     NodeOrder<T, E> order;
     detail::DepthFirst(nodes, first, direction, visited, stack,
-                       [&](int vertex) { order.Append(nodes.NodeAt(vertex)); }, [](int) {});
+    [&](int vertex) {
+        order.Append(nodes.NodeAt(vertex));
+            }, [](int) {});
     return order;
 }
 

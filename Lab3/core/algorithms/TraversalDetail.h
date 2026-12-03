@@ -28,7 +28,6 @@ class NodeIndex {
     UnqPtr<Entry[]> entries_;
     UnqPtr<WeakPtr<const NodeType>[]> nodes_;
     int size_;
-
 public:
     explicit NodeIndex(const Graph<T, E>& graph)
         : capacity_(2 * static_cast<std::size_t>(graph.GetNodeCount()) + 1),
@@ -75,7 +74,6 @@ public:
 
 private:
     std::size_t FindSlot(const NodeType* node) const {
-        // При коллизии проверяем следующие ячейки. Как минимум половина таблицы свободна.
         std::size_t slot = std::hash<const NodeType*>{}(node) % capacity_;
         while (entries_[slot].node && entries_[slot].node != node) {
             slot = (slot + 1) % capacity_;
@@ -93,7 +91,6 @@ void DepthFirst(const NodeIndex<T, E>& nodes, int start, Direction direction,
         const int vertex = stack.Get(stack.GetSize() - 1);
         stack.pop_back();
 
-        // Отрицательное число отмечает возврат из вершины после её потомков.
         if (vertex < 0) {
             onExit(-(vertex + 1));
             continue;
@@ -111,7 +108,6 @@ void DepthFirst(const NodeIndex<T, E>& nodes, int start, Direction direction,
                 stack.push_back(neighbor);
             }
         });
-        // Вершина, добавленная первой при обходе рёбер, должна быть снята первой.
         for (int last = stack.GetSize() - 1; first < last; ++first, --last) {
             std::swap(stack[first], stack[last]);
         }
