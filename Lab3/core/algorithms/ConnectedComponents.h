@@ -1,4 +1,4 @@
-ц#ifndef LAB3_CONNECTED_COMPONENTS_H
+#ifndef LAB3_CONNECTED_COMPONENTS_H
 #define LAB3_CONNECTED_COMPONENTS_H
 
 #include "TraversalDetail.h"

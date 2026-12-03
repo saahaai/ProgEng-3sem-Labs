@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <new>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -243,7 +244,37 @@ void Membership(bool directed, bool array) {
     CheckTopology(other, 2, 1);
 }
 
+void CheckUnqPtrReset() {
+    struct Probe {
+        const UnqPtr<Probe>* owner = nullptr;
+        const UnqPtr<Probe[]>* arrayOwner = nullptr;
+        int* emptyOwnerCount = nullptr;
+
+        ~Probe() {
+            if (emptyOwnerCount && ((owner && !*owner) || (arrayOwner && !*arrayOwner))) {
+                ++*emptyOwnerCount;
+            }
+        }
+    };
+
+    int emptyOwnerCount = 0;
+    auto object = MakeUnq<Probe>();
+    object->owner = &object;
+    object->emptyOwnerCount = &emptyOwnerCount;
+    object.Reset();
+    CHECK(!object && emptyOwnerCount == 1);
+
+    auto objects = MakeUnqArray<Probe>(2);
+    for (int i = 0; i < 2; ++i) {
+        objects[i].arrayOwner = &objects;
+        objects[i].emptyOwnerCount = &emptyOwnerCount;
+    }
+    objects.Reset();
+    CHECK(!objects && emptyOwnerCount == 3);
+}
+
 void Lifetime(bool directed, bool array) {
+    CheckUnqPtrReset();
     NodeHandle a, b, ordinary;
     EdgeHandle edge, vanished;
     ShrdPtr<const TestNode> held;
@@ -625,6 +656,94 @@ void DirectNodeGuard(bool array) {
     CHECK(first->GetOutDegree() == 0 && second->GetInDegree() == 0);
 }
 
+void RandomEdits(bool directed, bool array) {
+    constexpr unsigned seed = 53121;
+    std::mt19937 random(seed);
+    TestGraph graph(directed, array);
+    struct Vertex {
+        NodeHandle handle;
+        int id;
+        int data;
+    };
+    struct Call {
+        EdgeHandle handle;
+        int from;
+        int to;
+        std::string data;
+    };
+    std::vector<Vertex> nodes;
+    std::vector<Call> edges;
+    const auto pick = [&](std::size_t size) { return random() % size; };
+    for (int step = 0; step < 700; ++step) {
+        const auto operation = random() % 6;
+        try {
+            if (nodes.size() < 2 || (operation == 0 && nodes.size() < 24)) {
+                const int data = static_cast<int>(random() % 7);
+                nodes.push_back({graph.AddNode(data), step, data});
+            } else if (operation == 1) {
+                const auto& from = nodes[pick(nodes.size())];
+                const auto& to = nodes[pick(nodes.size())];
+                if (from.id == to.id) {
+                    ExpectThrow<InvalidArgumentException>([&] { graph.AddEdge(from.handle, to.handle, "loop"); });
+                } else {
+                    const auto data = std::to_string(step);
+                    edges.push_back({graph.AddEdge(from.handle, to.handle, data), from.id, to.id, data});
+                }
+            } else if (operation == 2) {
+                const auto index = pick(nodes.size());
+                const auto removed = nodes[index];
+                graph.RemoveNode(removed.handle);
+                CHECK(removed.handle.Expired());
+                edges.erase(std::remove_if(edges.begin(), edges.end(), [&](const Call& edge) {
+                    if (edge.from != removed.id && edge.to != removed.id) return false;
+                    CHECK(edge.handle.Expired());
+                    return true;
+                }), edges.end());
+                nodes.erase(nodes.begin() + index);
+            } else if (operation == 3) {
+                auto& vertex = nodes[pick(nodes.size())];
+                vertex.data = static_cast<int>(random() % 7);
+                graph.SetNodeData(vertex.handle, vertex.data);
+            } else if (!edges.empty() && operation == 4) {
+                const auto index = pick(edges.size());
+                graph.RemoveEdge(edges[index].handle);
+                CHECK(edges[index].handle.Expired());
+                edges.erase(edges.begin() + index);
+            } else if (!edges.empty() && operation == 5) {
+                auto& edge = edges[pick(edges.size())];
+                edge.data = std::to_string(step);
+                graph.SetEdgeData(edge.handle, edge.data);
+            }
+
+            CheckTopology(graph, static_cast<int>(nodes.size()), static_cast<int>(edges.size()));
+            for (std::size_t i = 0; i < nodes.size(); ++i) {
+                const auto node = graph.GetNode(static_cast<int>(i)).Lock();
+                CHECK(node.Get() == nodes[i].handle.Lock().Get());
+                CHECK(node->GetData() == nodes[i].data);
+            }
+            graph.ForEachEdge([&](const EdgeHandle& handle) {
+                const auto edge = handle.Lock();
+                const auto expected = std::find_if(edges.begin(), edges.end(), [&](const Call& entry) {
+                    return entry.handle.Lock().Get() == edge.Get();
+                });
+                CHECK(expected != edges.end());
+                const auto hasEndpoint = [&](int id, const NodeHandle& endpoint) {
+                    return std::any_of(nodes.begin(), nodes.end(), [&](const Vertex& vertex) {
+                        return vertex.id == id && vertex.handle.Lock().Get() == endpoint.Lock().Get();
+                    });
+                };
+                CHECK(hasEndpoint(expected->from, edge->GetFrom()));
+                CHECK(hasEndpoint(expected->to, edge->GetTo()));
+                CHECK(edge->GetData() == expected->data);
+            });
+        } catch (const std::exception& error) {
+            throw std::runtime_error("seed " + std::to_string(seed) + ", step " +
+                                     std::to_string(step) + ", operation " +
+                                     std::to_string(operation) + ": " + error.what());
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -658,6 +777,8 @@ int main(int argc, char** argv) {
             ReentrantRemove(directed, array);
         } else if (scenario == "direct_node_guard") {
             DirectNodeGuard(array);
+        } else if (scenario == "random_edits") {
+            RandomEdits(directed, array);
         } else {
             return 2;
         }

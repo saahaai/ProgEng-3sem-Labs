@@ -27,7 +27,6 @@ NodeOrder<T, E> TopologicalSort(const Graph<T, E>& graph) {
     for (int head = 0; head < tail; ++head) {
         const int vertex = queue[head];
         order.Append(nodes.NodeAt(vertex));
-        // Каждое кратное ребро отдельно уменьшает входящую степень.
         nodes.ForEachNeighbor(vertex, detail::Direction::Outgoing, [&](int neighbor) {
             if (--inDegree[neighbor] == 0) {
                 queue[tail++] = neighbor;

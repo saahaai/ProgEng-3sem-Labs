@@ -248,6 +248,8 @@ void Graph<T, E>::RemoveEdgeImpl(const WeakPtr<const Edge<T, E>>& edge) {
 }
 
 
+// Basic exception guarantee: allocation failure may leave some incident edges
+// removed, but the remaining graph stays consistent.
 template<typename T, typename E>
 void Graph<T, E>::RemoveNode(const WeakPtr<const Node<T, E>>& node) {
     EditGuard guard(editing_);

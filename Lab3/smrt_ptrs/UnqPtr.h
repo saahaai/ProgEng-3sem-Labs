@@ -104,8 +104,7 @@ public:
 
 
     void Reset(std::nullptr_t = nullptr) noexcept {
-        delete data_;
-        data_ = nullptr;
+        delete Release();
     }
 
 
@@ -202,8 +201,7 @@ public:
 
 
     void Reset(std::nullptr_t = nullptr) noexcept {
-        delete[] data_;
-        data_ = nullptr;
+        delete[] Release();
     }
 
 

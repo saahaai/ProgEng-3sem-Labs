@@ -25,7 +25,6 @@ Components<T, E> StronglyConnectedComponents(const Graph<T, E>& graph) {
         visited[vertex] = false;
     }
 
-    // Второй обход идёт по входящим рёбрам в порядке убывания времени выхода.
     Components<T, E> components;
     for (int i = finishOrder.GetSize(); i > 0; --i) {
         const int vertex = finishOrder[i - 1];
