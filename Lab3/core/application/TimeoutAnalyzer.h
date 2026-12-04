@@ -26,7 +26,6 @@ using CallHandle = WeakPtr<const Edge<HandlerData, CallData>>;
 
 struct TimeoutConflict {
     WeakPtr<const Node<HandlerData, CallData>> handler;
-    // An empty optional denotes an external budget, even after the graph is destroyed.
     std::optional<CallHandle> incoming;
     CallHandle outgoing;
     std::int64_t allowedTime;
@@ -58,7 +57,6 @@ inline DynamicArray<TimeoutConflict> AnalyzeTimeouts(const TimeoutGraph& graph) 
         });
     });
 
-    // With M = INT_MAX, the largest budget (M + 1) * M + M * M fits in int64_t.
     static_assert(std::numeric_limits<int>::digits <= 31, "Timeout budget requires int of at most 32 bits");
     DynamicArray<TimeoutConflict> conflicts;
     graph.ForEachNode([&](const auto& handler) {

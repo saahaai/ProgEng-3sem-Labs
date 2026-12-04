@@ -56,7 +56,6 @@ inline UnqPtr<TimeoutGraph> GenerateTimeoutGraph(const TimeoutGenerationOptions&
             return CallData{fixedTimeout, 0, 0};
         });
 
-    // Density is an edge probability. Conflict mode adds 0 -> 1 if the DAG is edgeless.
     if (mode == Mode::WithConflicts && !conflictCreated) {
         graph->AddEdge(graph->GetNode(0), graph->GetNode(1), conflictingCall);
     }

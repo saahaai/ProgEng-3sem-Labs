@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "title": "Интернет-магазин",
+  "description": "Три точки входа и совместное использование склада. Проверьте внешние лимиты и бюджеты платёжных вызовов.",
+  "type": "timeout",
+  "storage": "array",
+  "directed": true,
+  "nodes": [
+    {
+      "id": 1,
+      "name": "Витрина",
+      "x": 0,
+      "y": -180,
+      "budget": 320
+    },
+    {
+      "id": 2,
+      "name": "Личный кабинет",
+      "x": 0,
+      "y": 0,
+      "budget": 150
+    },
+    {
+      "id": 3,
+      "name": "Checkout",
+      "x": 0,
+      "y": 180,
+      "budget": 400
+    },
+    {
+      "id": 4,
+      "name": "Каталог",
+      "x": 200,
+      "y": -210
+    },
+    {
+      "id": 5,
+      "name": "Авторизация",
+      "x": 200,
+      "y": -70
+    },
+    {
+      "id": 6,
+      "name": "Корзина",
+      "x": 200,
+      "y": 70
+    },
+    {
+      "id": 7,
+      "name": "Заказы",
+      "x": 200,
+      "y": 210
+    },
+    {
+      "id": 8,
+      "name": "Цены",
+      "x": 400,
+      "y": -280
+    },
+    {
+      "id": 9,
+      "name": "Остатки",
+      "x": 400,
+      "y": -140
+    },
+    {
+      "id": 10,
+      "name": "Оплата",
+      "x": 400,
+      "y": 0
+    },
+    {
+      "id": 11,
+      "name": "Доставка",
+      "x": 400,
+      "y": 140
+    },
+    {
+      "id": 12,
+      "name": "Резерв",
+      "x": 400,
+      "y": 280
+    },
+    {
+      "id": 13,
+      "name": "Банк",
+      "x": 600,
+      "y": -210
+    },
+    {
+      "id": 14,
+      "name": "Уведомления",
+      "x": 600,
+      "y": -70
+    },
+    {
+      "id": 15,
+      "name": "Почта",
+      "x": 600,
+      "y": 70
+    },
+    {
+      "id": 16,
+      "name": "SMS",
+      "x": 600,
+      "y": 210
+    }
+  ],
+  "edges": [
+    {
+      "from": 1,
+      "to": 4,
+      "timeout": 200,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 1,
+      "to": 5,
+      "timeout": 200,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 2,
+      "to": 5,
+      "timeout": 200,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 2,
+      "to": 7,
+      "timeout": 200,
+      "retries": 0,
+      "delay": 10
+    },
+    {
+      "from": 3,
+      "to": 6,
+      "timeout": 200,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 3,
+      "to": 7,
+      "timeout": 200,
+      "retries": 0,
+      "delay": 10
+    },
+    {
+      "from": 4,
+      "to": 8,
+      "timeout": 115,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 4,
+      "to": 9,
+      "timeout": 55,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 6,
+      "to": 8,
+      "timeout": 115,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 6,
+      "to": 9,
+      "timeout": 55,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 7,
+      "to": 10,
+      "timeout": 75,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 7,
+      "to": 11,
+      "timeout": 95,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 7,
+      "to": 14,
+      "timeout": 75,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 9,
+      "to": 12,
+      "timeout": 115,
+      "retries": 2,
+      "delay": 10
+    },
+    {
+      "from": 10,
+      "to": 13,
+      "timeout": 55,
+      "retries": 0,
+      "delay": 10
+    },
+    {
+      "from": 11,
+      "to": 12,
+      "timeout": 115,
+      "retries": 2,
+      "delay": 10
+    },
+    {
+      "from": 14,
+      "to": 15,
+      "timeout": 95,
+      "retries": 0,
+      "delay": 0
+    },
+    {
+      "from": 14,
+      "to": 16,
+      "timeout": 115,
+      "retries": 0,
+      "delay": 0
+    }
+  ]
+}

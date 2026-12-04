@@ -1,5 +1,4 @@
-#include "core/Edge.h"
-#include "core/Node.h"
+#include "core/Graph.h"
 
 int main() {
     

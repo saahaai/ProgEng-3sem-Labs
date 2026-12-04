@@ -1,0 +1,868 @@
+{
+  "version": 1,
+  "title": "Платформа заказов",
+  "description": "Восемь доменных направлений и шесть уровней от входного API до аудита. Соседние сервисы совместно используют нижний уровень.",
+  "type": "timeout",
+  "storage": "array",
+  "directed": true,
+  "nodes": [
+    {
+      "id": 1,
+      "name": "API · Заказы",
+      "x": 0,
+      "y": 0,
+      "budget": 260
+    },
+    {
+      "id": 2,
+      "name": "API · Платежи",
+      "x": 0,
+      "y": 100,
+      "budget": 260
+    },
+    {
+      "id": 3,
+      "name": "API · Риски",
+      "x": 0,
+      "y": 200,
+      "budget": 260
+    },
+    {
+      "id": 4,
+      "name": "API · Доставка",
+      "x": 0,
+      "y": 300,
+      "budget": 260
+    },
+    {
+      "id": 5,
+      "name": "API · Склад",
+      "x": 0,
+      "y": 400,
+      "budget": 260
+    },
+    {
+      "id": 6,
+      "name": "API · Каталог",
+      "x": 0,
+      "y": 500,
+      "budget": 260
+    },
+    {
+      "id": 7,
+      "name": "API · Клиенты",
+      "x": 0,
+      "y": 600,
+      "budget": 260
+    },
+    {
+      "id": 8,
+      "name": "API · Поддержка",
+      "x": 0,
+      "y": 700,
+      "budget": 260
+    },
+    {
+      "id": 9,
+      "name": "Сценарии · Заказы",
+      "x": 210,
+      "y": 0
+    },
+    {
+      "id": 10,
+      "name": "Сценарии · Платежи",
+      "x": 210,
+      "y": 100
+    },
+    {
+      "id": 11,
+      "name": "Сценарии · Риски",
+      "x": 210,
+      "y": 200
+    },
+    {
+      "id": 12,
+      "name": "Сценарии · Доставка",
+      "x": 210,
+      "y": 300
+    },
+    {
+      "id": 13,
+      "name": "Сценарии · Склад",
+      "x": 210,
+      "y": 400
+    },
+    {
+      "id": 14,
+      "name": "Сценарии · Каталог",
+      "x": 210,
+      "y": 500
+    },
+    {
+      "id": 15,
+      "name": "Сценарии · Клиенты",
+      "x": 210,
+      "y": 600
+    },
+    {
+      "id": 16,
+      "name": "Сценарии · Поддержка",
+      "x": 210,
+      "y": 700
+    },
+    {
+      "id": 17,
+      "name": "Проверки · Заказы",
+      "x": 420,
+      "y": 0
+    },
+    {
+      "id": 18,
+      "name": "Проверки · Платежи",
+      "x": 420,
+      "y": 100
+    },
+    {
+      "id": 19,
+      "name": "Проверки · Риски",
+      "x": 420,
+      "y": 200
+    },
+    {
+      "id": 20,
+      "name": "Проверки · Доставка",
+      "x": 420,
+      "y": 300
+    },
+    {
+      "id": 21,
+      "name": "Проверки · Склад",
+      "x": 420,
+      "y": 400
+    },
+    {
+      "id": 22,
+      "name": "Проверки · Каталог",
+      "x": 420,
+      "y": 500
+    },
+    {
+      "id": 23,
+      "name": "Проверки · Клиенты",
+      "x": 420,
+      "y": 600
+    },
+    {
+      "id": 24,
+      "name": "Проверки · Поддержка",
+      "x": 420,
+      "y": 700
+    },
+    {
+      "id": 25,
+      "name": "Агрегация · Заказы",
+      "x": 630,
+      "y": 0
+    },
+    {
+      "id": 26,
+      "name": "Агрегация · Платежи",
+      "x": 630,
+      "y": 100
+    },
+    {
+      "id": 27,
+      "name": "Агрегация · Риски",
+      "x": 630,
+      "y": 200
+    },
+    {
+      "id": 28,
+      "name": "Агрегация · Доставка",
+      "x": 630,
+      "y": 300
+    },
+    {
+      "id": 29,
+      "name": "Агрегация · Склад",
+      "x": 630,
+      "y": 400
+    },
+    {
+      "id": 30,
+      "name": "Агрегация · Каталог",
+      "x": 630,
+      "y": 500
+    },
+    {
+      "id": 31,
+      "name": "Агрегация · Клиенты",
+      "x": 630,
+      "y": 600
+    },
+    {
+      "id": 32,
+      "name": "Агрегация · Поддержка",
+      "x": 630,
+      "y": 700
+    },
+    {
+      "id": 33,
+      "name": "Хранилище · Заказы",
+      "x": 840,
+      "y": 0
+    },
+    {
+      "id": 34,
+      "name": "Хранилище · Платежи",
+      "x": 840,
+      "y": 100
+    },
+    {
+      "id": 35,
+      "name": "Хранилище · Риски",
+      "x": 840,
+      "y": 200
+    },
+    {
+      "id": 36,
+      "name": "Хранилище · Доставка",
+      "x": 840,
+      "y": 300
+    },
+    {
+      "id": 37,
+      "name": "Хранилище · Склад",
+      "x": 840,
+      "y": 400
+    },
+    {
+      "id": 38,
+      "name": "Хранилище · Каталог",
+      "x": 840,
+      "y": 500
+    },
+    {
+      "id": 39,
+      "name": "Хранилище · Клиенты",
+      "x": 840,
+      "y": 600
+    },
+    {
+      "id": 40,
+      "name": "Хранилище · Поддержка",
+      "x": 840,
+      "y": 700
+    },
+    {
+      "id": 41,
+      "name": "Аудит · Заказы",
+      "x": 1050,
+      "y": 0
+    },
+    {
+      "id": 42,
+      "name": "Аудит · Платежи",
+      "x": 1050,
+      "y": 100
+    },
+    {
+      "id": 43,
+      "name": "Аудит · Риски",
+      "x": 1050,
+      "y": 200
+    },
+    {
+      "id": 44,
+      "name": "Аудит · Доставка",
+      "x": 1050,
+      "y": 300
+    },
+    {
+      "id": 45,
+      "name": "Аудит · Склад",
+      "x": 1050,
+      "y": 400
+    },
+    {
+      "id": 46,
+      "name": "Аудит · Каталог",
+      "x": 1050,
+      "y": 500
+    },
+    {
+      "id": 47,
+      "name": "Аудит · Клиенты",
+      "x": 1050,
+      "y": 600
+    },
+    {
+      "id": 48,
+      "name": "Аудит · Поддержка",
+      "x": 1050,
+      "y": 700
+    }
+  ],
+  "edges": [
+    {
+      "from": 1,
+      "to": 9,
+      "timeout": 220,
+      "retries": 1,
+      "delay": 5
+    },
+    {
+      "from": 1,
+      "to": 10,
+      "timeout": 228,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 2,
+      "to": 10,
+      "timeout": 228,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 2,
+      "to": 11,
+      "timeout": 236,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 3,
+      "to": 11,
+      "timeout": 236,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 3,
+      "to": 12,
+      "timeout": 220,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 4,
+      "to": 12,
+      "timeout": 220,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 4,
+      "to": 13,
+      "timeout": 228,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 5,
+      "to": 13,
+      "timeout": 228,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 5,
+      "to": 14,
+      "timeout": 236,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 6,
+      "to": 14,
+      "timeout": 236,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 6,
+      "to": 15,
+      "timeout": 220,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 7,
+      "to": 15,
+      "timeout": 220,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 7,
+      "to": 16,
+      "timeout": 228,
+      "retries": 1,
+      "delay": 5
+    },
+    {
+      "from": 8,
+      "to": 15,
+      "timeout": 220,
+      "retries": 1,
+      "delay": 5
+    },
+    {
+      "from": 8,
+      "to": 16,
+      "timeout": 228,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 9,
+      "to": 17,
+      "timeout": 185,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 9,
+      "to": 18,
+      "timeout": 193,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 10,
+      "to": 18,
+      "timeout": 193,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 10,
+      "to": 19,
+      "timeout": 201,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 11,
+      "to": 19,
+      "timeout": 201,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 11,
+      "to": 20,
+      "timeout": 185,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 12,
+      "to": 20,
+      "timeout": 185,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 12,
+      "to": 21,
+      "timeout": 193,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 13,
+      "to": 21,
+      "timeout": 193,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 13,
+      "to": 22,
+      "timeout": 201,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 14,
+      "to": 22,
+      "timeout": 201,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 14,
+      "to": 23,
+      "timeout": 185,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 15,
+      "to": 23,
+      "timeout": 185,
+      "retries": 1,
+      "delay": 5
+    },
+    {
+      "from": 15,
+      "to": 24,
+      "timeout": 193,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 16,
+      "to": 23,
+      "timeout": 185,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 16,
+      "to": 24,
+      "timeout": 193,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 17,
+      "to": 25,
+      "timeout": 150,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 17,
+      "to": 26,
+      "timeout": 158,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 18,
+      "to": 26,
+      "timeout": 158,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 18,
+      "to": 27,
+      "timeout": 166,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 19,
+      "to": 27,
+      "timeout": 166,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 19,
+      "to": 28,
+      "timeout": 150,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 20,
+      "to": 28,
+      "timeout": 150,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 20,
+      "to": 29,
+      "timeout": 158,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 21,
+      "to": 29,
+      "timeout": 158,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 21,
+      "to": 30,
+      "timeout": 166,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 22,
+      "to": 30,
+      "timeout": 166,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 22,
+      "to": 31,
+      "timeout": 150,
+      "retries": 1,
+      "delay": 5
+    },
+    {
+      "from": 23,
+      "to": 31,
+      "timeout": 150,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 23,
+      "to": 32,
+      "timeout": 158,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 24,
+      "to": 31,
+      "timeout": 150,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 24,
+      "to": 32,
+      "timeout": 158,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 25,
+      "to": 33,
+      "timeout": 115,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 25,
+      "to": 34,
+      "timeout": 123,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 26,
+      "to": 34,
+      "timeout": 123,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 26,
+      "to": 35,
+      "timeout": 131,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 27,
+      "to": 35,
+      "timeout": 131,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 27,
+      "to": 36,
+      "timeout": 115,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 28,
+      "to": 36,
+      "timeout": 115,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 28,
+      "to": 37,
+      "timeout": 123,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 29,
+      "to": 37,
+      "timeout": 123,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 29,
+      "to": 38,
+      "timeout": 131,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 30,
+      "to": 38,
+      "timeout": 131,
+      "retries": 1,
+      "delay": 5
+    },
+    {
+      "from": 30,
+      "to": 39,
+      "timeout": 115,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 31,
+      "to": 39,
+      "timeout": 115,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 31,
+      "to": 40,
+      "timeout": 123,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 32,
+      "to": 39,
+      "timeout": 115,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 32,
+      "to": 40,
+      "timeout": 123,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 33,
+      "to": 41,
+      "timeout": 80,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 33,
+      "to": 42,
+      "timeout": 88,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 34,
+      "to": 42,
+      "timeout": 88,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 34,
+      "to": 43,
+      "timeout": 96,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 35,
+      "to": 43,
+      "timeout": 96,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 35,
+      "to": 44,
+      "timeout": 80,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 36,
+      "to": 44,
+      "timeout": 80,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 36,
+      "to": 45,
+      "timeout": 88,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 37,
+      "to": 45,
+      "timeout": 88,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 37,
+      "to": 46,
+      "timeout": 96,
+      "retries": 1,
+      "delay": 5
+    },
+    {
+      "from": 38,
+      "to": 46,
+      "timeout": 96,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 38,
+      "to": 47,
+      "timeout": 80,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 39,
+      "to": 47,
+      "timeout": 80,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 39,
+      "to": 48,
+      "timeout": 88,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 40,
+      "to": 47,
+      "timeout": 80,
+      "retries": 0,
+      "delay": 5
+    },
+    {
+      "from": 40,
+      "to": 48,
+      "timeout": 88,
+      "retries": 0,
+      "delay": 5
+    }
+  ]
+}
