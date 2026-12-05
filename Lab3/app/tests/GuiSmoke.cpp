@@ -221,11 +221,18 @@ void bench() {
     page.show();
     auto *list = choices(page, "Память");
     auto *preset = choices(page, "Расширенный");
+    auto *table = page.findChild<QTableWidget *>();
+    auto *exportCsv = button(page, "Экспорт CSV");
+    auto checkEmptyReport = [&] {
+        check(table->rowCount() == 0 && table->columnCount() == 0 && !exportCsv->isEnabled(),
+              "report must be empty until an experiment runs");
+    };
+    checkEmptyReport();
+    const bool extended = QApplication::arguments().contains("--extended");
+    preset->setCurrentIndex(extended ? 1 : 0);
     for (int k = 0; k < 5; ++k) {
         list->setCurrentIndex(k);
-        preset->setCurrentIndex(1);
-        check(hasText(page, "Архив · Расширенный"), "archive");
-        preset->setCurrentIndex(QApplication::arguments().contains("--extended") ? 1 : 0);
+        checkEmptyReport();
         button(page, "▶")->click();
         auto *run = button(page, "▶");
         QElapsedTimer timer;
@@ -233,12 +240,14 @@ void bench() {
         while (!run->isEnabled() && timer.elapsed() < 180000)
             QTest::qWait(10);
         check(hasText(page, "Новый запуск · завершён"), "benchmark failed");
-        auto *table = page.findChild<QTableWidget *>();
-        check(table->rowCount() > 0, "empty report");
+        check(table->rowCount() > 0 && exportCsv->isEnabled(), "empty report");
+        auto *metric = choices(page, k == 3 ? "Выделено, КиБ" : "Время, мкс");
+        if (metric->count() > 1)
+            metric->setCurrentIndex(1);
         QTemporaryDir tmp;
         auto file = tmp.filePath("report.csv");
         chooseFile(file);
-        button(page, "Экспорт CSV")->click();
+        exportCsv->click();
         QFile csv(file);
         check(csv.open(QIODevice::ReadOnly), "export file");
         auto bytes = csv.readAll();
@@ -246,6 +255,9 @@ void bench() {
                   bytes.count('\n') == table->rowCount() + 1,
               "export rows");
     }
+    preset->setCurrentIndex(extended ? 0 : 1);
+    checkEmptyReport();
+    preset->setCurrentIndex(extended ? 1 : 0);
     button(page, "▶")->click();
     button(page, "Остановить")->click();
     QElapsedTimer timer;

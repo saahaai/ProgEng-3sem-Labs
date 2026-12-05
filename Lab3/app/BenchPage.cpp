@@ -184,8 +184,7 @@ BenchPage::BenchPage() {
     progressBar->hide();
     side->addWidget(progressBar);
     side->addStretch();
-    archive = button("Открыть архив", &BenchPage::loadArchive);
-    button("Экспорт CSV", [this] {
+    exportCsv = button("Экспорт CSV", [this] {
         QString path = QFileDialog::getSaveFileName(
             this, "Экспорт", files[experiment->currentIndex()] + ".csv", "CSV (*.csv)");
         if (path.isEmpty())
@@ -217,12 +216,13 @@ BenchPage::BenchPage() {
     for (auto *c : {experiment, preset})
         connect(c, &QComboBox::currentIndexChanged, this, [this] {
             defaults();
-            loadArchive();
+            progress->clear();
+            display({}, "Запустите эксперимент");
         });
     for (auto *c : {filter, metric})
         connect(c, &QComboBox::currentIndexChanged, this, [this] { chart(); });
     defaults();
-    loadArchive();
+    display({}, "Запустите эксперимент");
 }
 void BenchPage::defaults() {
     settings.clear();
@@ -285,21 +285,22 @@ void BenchPage::configure() {
         for (auto it = edits.begin(); it != edits.end(); ++it)
             settings[it.key()] = it.value()->text();
 }
-void BenchPage::loadArchive() {
-    QFile f(":/benchmarks/results/" + QString(preset->currentIndex() ? "extended" : "quick") + "/" +
-            files[experiment->currentIndex()] + ".csv");
-    if (f.open(QIODevice::ReadOnly))
-        display(f.readAll(), "Архив · " + preset->currentText());
-}
 void BenchPage::display(QByteArray data, QString name) {
     csv = data;
     source->setText(name);
+    exportCsv->setEnabled(!csv.isEmpty());
     QSignalBlocker b(filter), m(metric);
     filter->clear();
     metric->clear();
+    table->clear();
+    table->setRowCount(0);
+    if (csv.isEmpty()) {
+        table->setColumnCount(0);
+        chart();
+        return;
+    }
     auto lines = QString::fromUtf8(csv).trimmed().split('\n');
     auto headers = lines.takeFirst().split(',');
-    table->clear();
     table->setColumnCount(headers.size());
     table->setHorizontalHeaderLabels(headers);
     table->setRowCount(lines.size());
@@ -369,7 +370,7 @@ void BenchPage::launch() {
     auto p = Preset(preset->currentIndex());
     auto config = settings;
     stopping = false;
-    for (QWidget *w : QList<QWidget *>{experiment, preset, options, go, archive})
+    for (QWidget *w : QList<QWidget *>{experiment, preset, options, go})
         w->setEnabled(false);
     cancel->setEnabled(true);
     progressBar->setRange(0, 0);
@@ -436,7 +437,7 @@ void BenchPage::launch() {
         worker = nullptr;
         cancel->setEnabled(false);
         progressBar->hide();
-        for (QWidget *w : QList<QWidget *>{experiment, preset, options, go, archive})
+        for (QWidget *w : QList<QWidget *>{experiment, preset, options, go})
             w->setEnabled(true);
     });
     worker->start();

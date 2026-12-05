@@ -5,7 +5,7 @@
 class BenchPage : public QWidget {
     QComboBox *experiment, *preset, *metric, *filter;
     QLabel *description, *source, *progress;
-    QPushButton *go, *cancel, *options, *archive;
+    QPushButton *go, *cancel, *options, *exportCsv;
     QProgressBar *progressBar;
     QTableWidget *table;
     QWidget *plot;
@@ -16,7 +16,6 @@ class BenchPage : public QWidget {
     void defaults();
     void configure();
     void launch();
-    void loadArchive();
     void display(QByteArray, QString);
     void chart();
 
