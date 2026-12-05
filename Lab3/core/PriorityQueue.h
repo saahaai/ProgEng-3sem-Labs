@@ -7,8 +7,6 @@
 #include <functional>
 #include <utility>
 
-// Comparisons and element moves/swaps used to restore heap order must not throw.
-// If they throw, the heap invariant is not guaranteed.
 template <typename T, typename Compare = std::less<T>>
 class PriorityQueue {
 public:

@@ -25,9 +25,8 @@ public:
     WeakPtr<const Node<T, E>> GetFrom() const;
     WeakPtr<const Node<T, E>> GetTo() const;
 
-
 };
-
+// Лучше сделать интерфейс ноды и ребра
 template<typename T, typename E>
 Edge<T, E>::Edge(
     const E& data,

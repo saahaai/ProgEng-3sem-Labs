@@ -18,6 +18,7 @@ class Graph {
 private:
     UnqPtr<Sequence<ShrdPtr<Node<T, E>>>> nodes_;
     bool directed_;
+
     bool useArray_;
     ShrdPtr<bool> traversing_;
     bool editing_ = false;
@@ -51,6 +52,7 @@ private:
 
 public:
     Graph(bool directed, bool useArray);
+
     Graph(const Graph&) = delete;
     Graph& operator=(const Graph&) = delete;
 
