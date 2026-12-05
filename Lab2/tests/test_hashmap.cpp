@@ -18,9 +18,9 @@ int main() {
             CHECK(view.Size() == 0 && view.LoadFactor() == 0);
             CHECK(view.NonEmptyBucketCount() == 0 && view.MaxChainLength() == 0);
             CHECK(view.CollisionCount() == 0 && view.Find("") == nullptr);
-            CHECK(!map.Remove("") && !view.ContainsKey(""));
+            CHECK(!map.TryRemove("") && !view.ContainsKey(""));
             Throws<InvalidArgumentException>([&] { view.Get("missing"); });
-            Throws<InvalidArgumentException>([&] { map.RemoveOrThrow("missing"); });
+            Throws<InvalidArgumentException>([&] { map.Remove("missing"); });
             view.ForEach([](const auto&, const auto&) { CHECK(false); });
         }},
         {"Добавление, дубликат и изменение", [] {
@@ -33,7 +33,7 @@ int main() {
             const auto& view = map;
             static_assert(std::is_same_v<decltype(view.Find("")), const int*>);
             CHECK(view.Get("") == 12 && view.ContainsKey(""));
-            map.RemoveOrThrow("");
+            map.Remove("");
             map.Add("", 8);
             CHECK(map.Get("") == 8);
         }},
@@ -41,8 +41,8 @@ int main() {
             HashMap<int> map(1, false);
             for (int i = 0; i < 7; ++i) map.Add(std::to_string(i), i);
             CHECK(map.MaxChainLength() == 7 && map.CollisionCount() == 6);
-            CHECK(map.Remove("6") && map.Remove("3") && map.Remove("0"));
-            CHECK(!map.Remove("0"));
+            CHECK(map.TryRemove("6") && map.TryRemove("3") && map.TryRemove("0"));
+            CHECK(!map.TryRemove("0"));
             for (int i : {1, 2, 4, 5}) CHECK(map.Get(std::to_string(i)) == i);
             CHECK(map.BucketCount() == 1 && map.MaxChainLength() == 4);
             CHECK(map.Insert("3", 33) && map.Get("3") == 33);
@@ -70,7 +70,7 @@ int main() {
             CHECK(*first.Get("b") == 5);
             first = std::move(second);
             CHECK(!first.Find("b") && first.Find("a") == address && *first.Get("a") == 42);
-            CHECK(second.Size() == 0 && second.RehashCount() == 0 && !second.Remove("a"));
+            CHECK(second.Size() == 0 && second.RehashCount() == 0 && !second.TryRemove("a"));
             auto& alias = first;
             first = std::move(alias);
             CHECK(first.Find("a") == address);

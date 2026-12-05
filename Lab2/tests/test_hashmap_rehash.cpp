@@ -25,7 +25,7 @@ int main() {
             map.Rehash(11);
             CHECK(map.Find("a") == address && *map.Get("a") == 10);
             CHECK(map.RehashCount() == 2);
-            CHECK(map.Remove("a") && map.Remove("b") && map.BucketCount() == 11);
+            CHECK(map.TryRemove("a") && map.TryRemove("b") && map.BucketCount() == 11);
         }},
         {"Многократные расширения и сжатия", [] {
             for (std::size_t factor : {2, 3, 5}) {
@@ -39,7 +39,7 @@ int main() {
                     CHECK(expanded > 700 && map.RehashCount() > 1);
                     for (int i = 0; i < 700; ++i) {
                         CHECK(map.Get(std::to_string(i)) == i);
-                        CHECK(map.Remove(std::to_string(i)));
+                        CHECK(map.TryRemove(std::to_string(i)));
                     }
                     CHECK(map.Size() == 0 && map.BucketCount() < expanded);
                 }
@@ -77,7 +77,7 @@ int main() {
                 auto key = std::to_string(rng() % 600);
                 switch (rng() % 5) {
                     case 0: CHECK(map.Insert(key, i) == expected.emplace(key, i).second); break;
-                    case 1: CHECK(map.Remove(key) == (expected.erase(key) != 0)); break;
+                    case 1: CHECK(map.TryRemove(key) == (expected.erase(key) != 0)); break;
                     case 2: if (auto* value = map.Find(key)) *value = expected.at(key) = i; break;
                     case 3: CHECK(map.ContainsKey(key) == (expected.count(key) != 0)); break;
                     default: if (i % 19 == 0) map.Rehash(1 + rng() % 1000); break;

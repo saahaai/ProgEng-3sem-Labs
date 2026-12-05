@@ -1,6 +1,7 @@
 #ifndef LAB2_HASHMAP_H
 #define LAB2_HASHMAP_H
 
+#include <algorithm>
 #include <cstdint>
 #include <cstddef>
 #include <string>
@@ -10,6 +11,7 @@
 #include "UnqPtr.h"
 #include "../errors/exceptions.h"
 #include "DynamicArray.h"
+#include "IDictionary.h"
 
 constexpr std::uint64_t FNV_OFFSET_BASIS = 14695981039346656037ULL;
 constexpr std::uint64_t FNV_PRIME = 1099511628211ULL;
@@ -21,7 +23,7 @@ inline std::uint64_t HashString(const std::string& str) noexcept {
 }
 
 template <typename TValue>
-class HashMap {
+class HashMap : public IDictionary<std::string, TValue> {
 private:
     struct Node {
         std::string key;
@@ -78,33 +80,33 @@ public:
 
     bool Insert(std::string key, TValue value);
 
-    bool Remove(const std::string& key);
+    bool TryRemove(const std::string& key);
 
     void Rehash(std::size_t newBucketCount);
 
-    bool ContainsKey(const std::string& key) const {
+    bool ContainsKey(const std::string& key) const override {
         return Find(key) != nullptr;
     }
 
-    TValue& Get(const std::string& key) {
+    TValue& Get(const std::string& key) override {
         auto* value = Find(key);
         if (!value) throw InvalidArgumentException("HashMap: ключ не найден");
         return *value;
     }
 
-    const TValue& Get(const std::string& key) const {
+    const TValue& Get(const std::string& key) const override {
         const auto* value = Find(key);
         if (!value) throw InvalidArgumentException("HashMap: ключ не найден");
         return *value;
     }
 
-    void Add(std::string key, TValue value) {
+    void Add(std::string key, TValue value) override {
         if (!Insert(std::move(key), std::move(value)))
             throw InvalidArgumentException("HashMap: вставка невозможна");
     }
 
-    void RemoveOrThrow(const std::string& key) {
-        if (!Remove(key)) throw InvalidArgumentException("HashMap: ключ не найден");
+    void Remove(const std::string& key) override {
+        if (!TryRemove(key)) throw InvalidArgumentException("HashMap: ключ не найден");
     }
 
     std::size_t Size() const {
@@ -113,11 +115,14 @@ public:
     std::size_t BucketCount() const {
         return buckets_.GetSize();
     }
-    std::size_t GetCount() const {
+    std::size_t GetCount() const override {
         return Size();
     }
-    std::size_t GetCapacity() const {
-        return BucketCount();
+    std::size_t GetCapacity() const override {
+        const auto count = BucketCount();
+        if (count == 0) return 0;
+        if (!autoRehash_) return std::numeric_limits<std::size_t>::max();
+        return std::max(size_, GrowLimit(count));
     }
 
     double LoadFactor() const {
@@ -226,7 +231,7 @@ bool HashMap<TValue>::Insert(std::string key, TValue value) {
 }
 
 template <typename TValue>
-bool HashMap<TValue>::Remove(const std::string& key) {
+bool HashMap<TValue>::TryRemove(const std::string& key) {
     if (buckets_.GetSize() == 0) return false;
     std::size_t i = HashString(key) % buckets_.GetSize();
     UnqPtr<Node>* current = &buckets_.GetRef(i);
